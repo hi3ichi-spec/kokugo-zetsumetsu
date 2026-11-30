@@ -1,0 +1,1903 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ことばハンター！ぜつめつどうぶつずかん</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Zen Maru Gothic (子供が読みやすい丸ゴシック) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Zen Maru Gothic', sans-serif;
+      background-color: #FEF9E7;
+      background-image: radial-gradient(#FDEBD0 2px, transparent 2px);
+      background-size: 24px 24px;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+
+    /* ルビのスタイル調整 */
+    ruby {
+      ruby-align: center;
+    }
+    rt {
+      font-size: 0.55em;
+      color: #4B5563;
+      font-weight: 700;
+    }
+
+    /* ぷにっと押せる立体ボタン */
+    .btn-pop {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-pop:active:not(:disabled) {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2) !important;
+    }
+
+    /* タマゴの揺れアニメーション */
+    @keyframes eggWobble {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-12deg) scale(1.05); }
+      40% { transform: rotate(12deg) scale(1.05); }
+      60% { transform: rotate(-8deg); }
+      80% { transform: rotate(8deg); }
+    }
+    .animate-wobble {
+      animation: eggWobble 0.8s ease-in-out infinite;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.5); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop-in {
+      animation: popIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSlow 2.8s ease-in-out infinite;
+    }
+
+    /* シルエット表現 */
+    .silhouette {
+      filter: brightness(0) invert(0.35) sepia(0.2);
+      opacity: 0.65;
+    }
+
+    /* スクロールバー装飾 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #FEF3C7;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #F59E0B;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 紙吹雪キャンバス -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <!-- ヘッダーナビゲーション -->
+  <header class="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-lg sticky top-0 z-30 border-b-4 border-amber-700">
+    <div class="max-w-5xl mx-auto px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- タイトルロゴ -->
+      <div class="flex items-center gap-2">
+        <span class="text-3xl drop-shadow">🦕</span>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-wide drop-shadow-sm leading-tight">
+            ことばハンター！
+          </h1>
+          <p class="text-xs font-bold text-amber-100 leading-none">ぜつめつどうぶつずかん</p>
+        </div>
+      </div>
+
+      <!-- 画面切り替えタブ & 効果音スイッチ -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="nav-quiz" onclick="switchView('quiz')" class="btn-pop px-3 sm:px-4 py-2 rounded-2xl font-black text-sm sm:text-base bg-white text-orange-600 shadow-[0_4px_0_#c2410c] flex items-center gap-1">
+          <span>✏️</span>
+          <span>もんだい</span>
+        </button>
+        <button id="nav-dex" onclick="switchView('dex')" class="btn-pop px-3 sm:px-4 py-2 rounded-2xl font-black text-sm sm:text-base bg-amber-600 text-white shadow-[0_4px_0_#92400e] flex items-center gap-1 relative">
+          <span>📖</span>
+          <span>ずかん</span>
+          <span id="header-dex-badge" class="ml-1 bg-yellow-300 text-amber-900 text-xs px-1.5 py-0.5 rounded-full font-black">0/200</span>
+        </button>
+        <button id="btn-sound" onclick="toggleSound()" title="おとのオン・オフ" class="btn-pop p-2 rounded-2xl bg-amber-600 text-white shadow-[0_4px_0_#92400e] text-lg">
+          🔊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツエリア -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 py-4 sm:py-6 flex flex-col">
+
+    <!-- ==================== 1. クイズ学習画面 ==================== -->
+    <section id="view-quiz" class="flex-1 flex flex-col gap-4">
+
+      <!-- 連続正解タマゴゲージカード -->
+      <div class="bg-white rounded-3xl p-4 shadow-md border-4 border-amber-300 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="egg-container" class="w-16 h-16 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-4xl shadow-inner">
+            🥚
+          </div>
+          <div>
+            <div class="text-xs sm:text-sm font-black text-amber-600">
+              ３もん れんぞく せいかいで ゲット！
+            </div>
+            <div id="streak-message" class="text-base sm:text-lg font-black text-slate-800">
+              あと <span class="text-2xl text-orange-600">3</span> もんで タマゴがかえるよ！
+            </div>
+          </div>
+        </div>
+
+        <!-- 3つのスタンプステップ -->
+        <div class="flex items-center gap-2 sm:gap-3 bg-amber-50 px-4 py-2 rounded-2xl border-2 border-amber-200">
+          <div id="step-1" class="w-10 h-10 rounded-full bg-slate-200 border-2 border-slate-300 flex items-center justify-center font-black text-slate-400 text-lg transition-all">1</div>
+          <div class="w-4 h-1 bg-amber-300 rounded"></div>
+          <div id="step-2" class="w-10 h-10 rounded-full bg-slate-200 border-2 border-slate-300 flex items-center justify-center font-black text-slate-400 text-lg transition-all">2</div>
+          <div class="w-4 h-1 bg-amber-300 rounded"></div>
+          <div id="step-3" class="w-12 h-12 rounded-full bg-amber-100 border-2 border-dashed border-amber-400 flex items-center justify-center font-black text-amber-500 text-xl transition-all">🐣</div>
+        </div>
+      </div>
+
+      <!-- 問題カテゴリ選択フィルター -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white/80 p-2.5 rounded-2xl border-2 border-amber-200">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs font-black text-slate-500 px-1">もんだい：</span>
+          <button onclick="setQuizMode('all')" id="mode-all" class="px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-orange-500 text-white shadow-sm">ぜんぶ</button>
+          <button onclick="setQuizMode('particle')" id="mode-particle" class="px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-amber-100 text-amber-800 hover:bg-amber-200">て・に・を・は</button>
+          <button onclick="setQuizMode('order')" id="mode-order" class="px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-amber-100 text-amber-800 hover:bg-amber-200">ならびかえ</button>
+          <button onclick="setQuizMode('match')" id="mode-match" class="px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-amber-100 text-amber-800 hover:bg-amber-200">ことばのつながり</button>
+        </div>
+        <div class="text-xs font-bold text-slate-500 px-2">
+          せいかいすう: <span id="total-correct-count" class="text-orange-600 font-black text-sm">0</span> もん
+        </div>
+      </div>
+
+      <!-- 問題メインカード -->
+      <div id="quiz-card" class="bg-white rounded-3xl p-5 sm:p-8 shadow-xl border-4 border-sky-300 flex-1 flex flex-col justify-between relative overflow-hidden">
+        <!-- 問題タイプバッジ -->
+        <div class="flex items-center justify-between mb-4">
+          <span id="question-type-badge" class="inline-block bg-sky-100 text-sky-700 border-2 border-sky-300 px-3 py-1 rounded-full text-xs sm:text-sm font-black">
+            📝 ただしい ことばを えらぼう！
+          </span>
+          <span id="question-number-label" class="text-xs font-bold text-slate-400">No.1</span>
+        </div>
+
+        <!-- イラストヒント＆問題文エリア -->
+        <div class="flex flex-col items-center text-center my-2 sm:my-4">
+          <div id="question-emoji" class="text-6xl sm:text-7xl mb-4 animate-float drop-shadow-sm select-none">
+            🍎
+          </div>
+          <div id="question-prompt" class="text-xl sm:text-3xl font-black text-slate-800 leading-relaxed tracking-wide bg-sky-50/70 px-4 py-4 rounded-2xl border-2 border-sky-100 w-full max-w-2xl">
+            <!-- 動的に問題文が入る -->
+          </div>
+        </div>
+
+        <!-- 並び替え問題用の回答スロット（並び替え時のみ表示） -->
+        <div id="order-answer-area" class="hidden my-3">
+          <div class="text-xs font-black text-sky-600 text-center mb-1.5">
+            👇 じゅんばんに タップして ならべてね！（タップでもどせるよ）
+          </div>
+          <div id="order-slots" class="min-h-[68px] bg-amber-50 border-3 border-dashed border-amber-400 rounded-2xl p-2.5 flex flex-wrap items-center justify-center gap-2">
+            <!-- 選択したカードが入る -->
+          </div>
+        </div>
+
+        <!-- 選択肢エリア -->
+        <div id="choices-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mt-4 max-w-2xl w-full mx-auto">
+          <!-- 選択肢ボタンが動的に生成される -->
+        </div>
+
+        <!-- 並び替え問題用の決定・やり直しボタン -->
+        <div id="order-controls" class="hidden mt-4 flex items-center justify-center gap-3">
+          <button onclick="resetOrderSelection()" class="btn-pop px-5 py-3 rounded-2xl bg-slate-200 text-slate-700 font-black text-base shadow-[0_4px_0_#94a3b8]">
+            🔄 やりなおす
+          </button>
+          <button id="btn-submit-order" onclick="submitOrderAnswer()" disabled class="btn-pop px-8 py-3 rounded-2xl bg-emerald-500 disabled:bg-slate-300 text-white font-black text-lg shadow-[0_4px_0_#047857] disabled:shadow-none">
+            ✨ これで けってい！
+          </button>
+        </div>
+
+        <!-- 正解・不正解フィードバックオーバーレイ（カード内下部） -->
+        <div id="feedback-box" class="hidden mt-5 rounded-2xl p-4 sm:p-5 border-4 animate-pop-in">
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3 text-center sm:text-left">
+              <div id="feedback-icon" class="text-5xl">⭕</div>
+              <div>
+                <h3 id="feedback-title" class="text-xl sm:text-2xl font-black">だいせいかい！</h3>
+                <p id="feedback-explanation" class="text-sm sm:text-base font-bold mt-1 text-slate-700">
+                  解説テキスト
+                </p>
+              </div>
+            </div>
+            <button id="btn-next-question" onclick="nextQuestion()" class="btn-pop w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-orange-500 text-white font-black text-lg shadow-[0_4px_0_#c2410c] whitespace-nowrap">
+              つぎへ すすむ ▶
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 絶滅動物図鑑画面 ==================== -->
+    <section id="view-dex" class="hidden flex-1 flex flex-col gap-4">
+
+      <!-- 図鑑コレクション進捗ヘッダー -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-md border-4 border-emerald-300">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-black text-emerald-800 flex items-center gap-2">
+              <span>📖</span> ぜつめつどうぶつ だいずかん
+            </h2>
+            <p class="text-xs sm:text-sm font-bold text-slate-500">
+              <ruby>古生代<rt>こせいだい</rt></ruby>・<ruby>中生代<rt>ちゅうせいだい</rt></ruby>・<ruby>新生代<rt>しんせいだい</rt></ruby>の いきもの 200しゅるい！
+            </p>
+          </div>
+          <div class="bg-emerald-50 border-2 border-emerald-200 px-4 py-2 rounded-2xl text-right">
+            <span class="text-xs font-bold text-emerald-700 block">あつめた かず</span>
+            <span id="dex-count-text" class="text-2xl font-black text-emerald-600">0</span>
+            <span class="text-sm font-black text-slate-600"> / 200 しゅ</span>
+          </div>
+        </div>
+
+        <!-- プログレスバー -->
+        <div class="w-full h-5 bg-slate-200 rounded-full overflow-hidden p-1 shadow-inner">
+          <div id="dex-progress-bar" class="h-full bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+
+        <!-- 時代別ミニカウンター -->
+        <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+          <div class="bg-purple-50 border border-purple-200 rounded-xl py-1.5 px-2">
+            <div class="text-xs font-black text-purple-700"><ruby>古生代<rt>こせいだい</rt></ruby></div>
+            <div id="era-count-paleozoic" class="text-sm font-black text-purple-900">0 / 67</div>
+          </div>
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl py-1.5 px-2">
+            <div class="text-xs font-black text-emerald-700"><ruby>中生代<rt>ちゅうせいだい</rt></ruby></div>
+            <div id="era-count-mesozoic" class="text-sm font-black text-emerald-900">0 / 67</div>
+          </div>
+          <div class="bg-amber-50 border border-amber-200 rounded-xl py-1.5 px-2">
+            <div class="text-xs font-black text-amber-700"><ruby>新生代<rt>しんせいだい</rt></ruby></div>
+            <div id="era-count-cenozoic" class="text-sm font-black text-amber-900">0 / 66</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 絞り込み・検索ツールバー -->
+      <div class="bg-white rounded-2xl p-3 shadow-sm border-2 border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+        <!-- 時代タブ -->
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="setDexEraFilter('all')" id="tab-era-all" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-slate-800 text-white">すべて (200)</button>
+          <button onclick="setDexEraFilter('paleozoic')" id="tab-era-paleozoic" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-purple-100 text-purple-800">🐚 こせいだい (67)</button>
+          <button onclick="setDexEraFilter('mesozoic')" id="tab-era-mesozoic" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-emerald-100 text-emerald-800">🦖 ちゅうせいだい (67)</button>
+          <button onclick="setDexEraFilter('cenozoic')" id="tab-era-cenozoic" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black bg-amber-100 text-amber-800">🦣 しんせいだい (66)</button>
+        </div>
+
+        <!-- 検索＆ステータスフィルタ -->
+        <div class="flex items-center gap-2">
+          <select id="dex-status-filter" onchange="renderDexGrid()" class="bg-slate-100 border-2 border-slate-200 rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-slate-700 outline-none">
+            <option value="all">ぜんぶひょうじ</option>
+            <option value="unlocked">ゲットずみのみ</option>
+            <option value="locked">まだのどうぶつ</option>
+          </select>
+          <input id="dex-search-input" type="text" oninput="renderDexGrid()" placeholder="なまえで さがす..." class="bg-slate-100 border-2 border-slate-200 rounded-xl px-3 py-1.5 text-xs sm:text-sm font-bold text-slate-700 w-36 sm:w-44 outline-none focus:border-emerald-400" />
+        </div>
+      </div>
+
+      <!-- 図鑑グリッド一覧 -->
+      <div id="dex-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5 sm:gap-3 pb-6">
+        <!-- 200種のカードが動的に描画される -->
+      </div>
+
+      <!-- おうちのかた向けメニュー（控えめ配置） -->
+      <div class="mt-auto pt-4 border-t border-amber-200 flex items-center justify-between text-xs text-slate-400">
+        <span>※ せいかいデータと ずかんは じどうで ほぞんされます。</span>
+        <button onclick="openParentModal()" class="underline hover:text-slate-600 px-2 py-1">
+          おうちのかたへ（データ管理）
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 3. 3問連続正解・孵化＆動物ゲットモーダル ==================== -->
+  <div id="hatch-modal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-gradient-to-b from-amber-50 via-white to-amber-100 rounded-3xl max-w-md w-full p-6 border-4 border-amber-400 shadow-2xl text-center relative overflow-hidden animate-pop-in">
+      <!-- キラキラ背景装飾 -->
+      <div class="text-xs font-black tracking-widest text-orange-500 uppercase mb-1">
+        ✨ ３もん れんぞく せいかい！ ✨
+      </div>
+      <h2 id="hatch-header-title" class="text-2xl sm:text-3xl font-black text-slate-800 mb-3">
+        あたらしい どうぶつを ゲット！
+      </h2>
+
+      <!-- 動物ビジュアル枠 -->
+      <div id="hatch-art-box" class="w-44 h-44 mx-auto rounded-3xl flex flex-col items-center justify-center shadow-inner border-4 border-white mb-3 relative">
+        <!-- SVG/イラストがここに入る -->
+      </div>
+
+      <!-- ナンバー＆時代バッジ -->
+      <div class="flex items-center justify-center gap-2 mb-1">
+        <span id="hatch-no" class="bg-slate-800 text-white text-xs font-black px-2.5 py-0.5 rounded-full">No.001</span>
+        <span id="hatch-era" class="text-xs font-black px-2.5 py-0.5 rounded-full">古生代</span>
+      </div>
+
+      <!-- 動物名 -->
+      <h3 id="hatch-name" class="text-2xl sm:text-3xl font-black text-slate-900 mb-1">
+        アノマロカリス
+      </h3>
+      <p id="hatch-meta" class="text-xs font-bold text-slate-500 mb-3">
+        ぶんるい：節足動物 ／ おおきさ：約1m
+      </p>
+
+      <!-- 豆知識ボックス -->
+      <div class="bg-amber-50/90 border-2 border-amber-200 rounded-2xl p-3.5 text-left text-sm sm:text-base font-bold text-slate-700 leading-relaxed mb-5">
+        <span class="text-amber-600 font-black">💡 どんな いきもの？</span><br>
+        <span id="hatch-desc">説明文</span>
+      </div>
+
+      <div class="flex gap-2.5">
+        <button onclick="closeHatchModal(true)" class="btn-pop flex-1 py-3.5 rounded-2xl bg-emerald-500 text-white font-black text-base shadow-[0_4px_0_#047857]">
+          📖 ずかんで みる
+        </button>
+        <button onclick="closeHatchModal(false)" class="btn-pop flex-1 py-3.5 rounded-2xl bg-orange-500 text-white font-black text-base shadow-[0_4px_0_#c2410c]">
+          ✏️ つぎの もんだいへ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 4. 図鑑詳細モーダル ==================== -->
+  <div id="detail-modal" class="hidden fixed inset-0 z-40 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeDetailModal()">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 border-4 border-emerald-400 shadow-2xl text-center relative animate-pop-in">
+      <button onclick="closeDetailModal()" class="absolute top-3 right-3 w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-black text-xl flex items-center justify-center">
+        ✕
+      </button>
+
+      <div class="flex items-center justify-center gap-2 mb-2">
+        <span id="detail-no" class="bg-slate-800 text-white text-xs font-black px-3 py-1 rounded-full">No.001</span>
+        <span id="detail-era" class="text-xs font-black px-3 py-1 rounded-full">古生代</span>
+      </div>
+
+      <div id="detail-art-box" class="w-48 h-48 mx-auto rounded-3xl flex flex-col items-center justify-center shadow-inner border-4 border-slate-100 mb-3">
+      </div>
+
+      <h3 id="detail-name" class="text-2xl sm:text-3xl font-black text-slate-900 mb-1">
+        どうぶつの なまえ
+      </h3>
+      <p id="detail-meta" class="text-xs sm:text-sm font-bold text-slate-500 mb-3">
+        ぶんるい ／ おおきさ
+      </p>
+
+      <div class="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4 text-left text-sm sm:text-base font-bold text-slate-700 leading-relaxed mb-5">
+        <div class="text-emerald-700 font-black text-xs mb-1">📖 ずかんメモ</div>
+        <div id="detail-desc">詳しい説明</div>
+      </div>
+
+      <button onclick="closeDetailModal()" class="btn-pop w-full py-3 rounded-2xl bg-emerald-500 text-white font-black text-lg shadow-[0_4px_0_#047857]">
+        とじる
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 5. おうちのかた向け確認モーダル ==================== -->
+  <div id="parent-modal" class="hidden fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4" onclick="if(event.target===this) closeParentModal()">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 border-4 border-slate-300 shadow-xl text-center">
+      <h3 class="text-lg font-black text-slate-800 mb-2">おうちのかたへ（データ管理）</h3>
+      <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+        お子さまの誤操作を防ぐため、データをリセットするには下のけいさんの答えを入力してください。
+      </p>
+      <div class="bg-slate-100 p-3 rounded-2xl mb-4">
+        <div id="parent-math-q" class="text-base font-black text-slate-800 mb-2">12 + 15 = ?</div>
+        <input id="parent-math-input" type="number" placeholder="こたえを にゅうりょく" class="w-full px-3 py-2 rounded-xl border-2 border-slate-300 text-center font-bold" />
+      </div>
+      <div id="parent-msg" class="text-xs font-bold text-red-500 mb-3 hidden"></div>
+      <div class="flex gap-2">
+        <button onclick="closeParentModal()" class="flex-1 py-2.5 rounded-xl bg-slate-200 text-slate-700 font-bold text-sm">キャンセル</button>
+        <button onclick="confirmResetData()" class="flex-1 py-2.5 rounded-xl bg-red-500 text-white font-bold text-sm">データを消す</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * 1. Web Audio API 効果音エンジン（外部ファイル不要・ブラウザ内蔵シンセ）
+ * ============================================================================
+ */
+class SoundFX {
+  constructor() {
+    this.enabled = true;
+    this.ctx = null;
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) {
+        this.ctx = new AudioContext();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+
+  playTone(freq, type, duration, delay = 0, vol = 0.2) {
+    if (!this.enabled) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  // タップ音
+  tap() {
+    this.playTone(523.25, 'sine', 0.08, 0, 0.15);
+  }
+
+  // 正解ピンポン音
+  correct() {
+    this.playTone(659.25, 'sine', 0.15, 0, 0.25);     // ミ
+    this.playTone(523.25, 'sine', 0.35, 0.14, 0.25);  // ド（ピンポン！）
+  }
+
+  // 不正解ブブー音（優しく低めの音）
+  wrong() {
+    this.playTone(196.00, 'triangle', 0.18, 0, 0.22);
+    this.playTone(174.61, 'triangle', 0.32, 0.18, 0.22);
+  }
+
+  // 3問連続正解・孵化ファンファーレ
+  fanfare() {
+    const notes = [
+      { f: 523.25, d: 0.12, t: 0.00 }, // ド
+      { f: 659.25, d: 0.12, t: 0.12 }, // ミ
+      { f: 783.99, d: 0.12, t: 0.24 }, // ソ
+      { f: 1046.50, d: 0.45, t: 0.36 }, // 高いド
+      { f: 783.99, d: 0.15, t: 0.55 }, // ソ
+      { f: 1046.50, d: 0.60, t: 0.72 }  // 高いド！
+    ];
+    notes.forEach(n => this.playTone(n.f, 'triangle', n.d, n.t, 0.25));
+  }
+}
+
+const sfx = new SoundFX();
+
+function toggleSound() {
+  sfx.enabled = !sfx.enabled;
+  const btn = document.getElementById('btn-sound');
+  btn.textContent = sfx.enabled ? '🔊' : '🔇';
+  if (sfx.enabled) sfx.tap();
+}
+
+/**
+ * ============================================================================
+ * 2. 紙吹雪（Confetti）アニメーションエンジン
+ * ============================================================================
+ */
+const confettiCanvas = document.getElementById('confetti-canvas');
+const confettiCtx = confettiCanvas.getContext('2d');
+let confettiParticles = [];
+let confettiAnimId = null;
+
+function resizeConfetti() {
+  confettiCanvas.width = window.innerWidth;
+  confettiCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeConfetti);
+resizeConfetti();
+
+function fireConfetti(count = 70) {
+  const colors = ['#F59E0B', '#10B981', '#3B82F6', '#EC4899', '#8B5CF6', '#EF4444'];
+  for (let i = 0; i < count; i++) {
+    confettiParticles.push({
+      x: window.innerWidth / 2 + (Math.random() - 0.5) * 200,
+      y: window.innerHeight / 2 - 50,
+      vx: (Math.random() - 0.5) * 14,
+      vy: (Math.random() - 0.8) * 14 - 4,
+      size: Math.random() * 8 + 6,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rotation: Math.random() * 360,
+      vRot: (Math.random() - 0.5) * 12,
+      life: 100 + Math.random() * 40
+    });
+  }
+  if (!confettiAnimId) updateConfetti();
+}
+
+function updateConfetti() {
+  confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+  confettiParticles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.35; // 重力
+    p.vx *= 0.98;
+    p.rotation += p.vRot;
+    p.life--;
+
+    confettiCtx.save();
+    confettiCtx.translate(p.x, p.y);
+    confettiCtx.rotate((p.rotation * Math.PI) / 180);
+    confettiCtx.fillStyle = p.color;
+    confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+    confettiCtx.restore();
+  });
+
+  confettiParticles = confettiParticles.filter(p => p.life > 0 && p.y < confettiCanvas.height + 20);
+  if (confettiParticles.length > 0) {
+    confettiAnimId = requestAnimationFrame(updateConfetti);
+  } else {
+    confettiAnimId = null;
+  }
+}
+
+/**
+ * ============================================================================
+ * 3. 絶滅動物データ 200種（古生代67種・中生代67種・新生代66種）
+ *    すべて実在の古生物を収録！
+ * ============================================================================
+ */
+// 時代ごとの配色・絵文字・カスタムSVGビルダー
+function buildAnimalVisual(animal, isSilhouette = false) {
+  const eraThemes = {
+    paleozoic: { bg: 'from-purple-100 to-indigo-200', badge: 'bg-purple-600 text-white', label: '古生代（こせいだい）' },
+    mesozoic:  { bg: 'from-emerald-100 to-teal-200',  badge: 'bg-emerald-600 text-white', label: '中生代（ちゅうせいだい）' },
+    cenozoic:  { bg: 'from-amber-100 to-orange-200',  badge: 'bg-amber-600 text-white', label: '新生代（しんせいだい）' }
+  };
+  const theme = eraThemes[animal.era];
+  const silClass = isSilhouette ? 'silhouette' : '';
+
+  return `
+    <div class="w-full h-full bg-gradient-to-br ${theme.bg} rounded-2xl flex flex-col items-center justify-center relative overflow-hidden p-2">
+      <!-- 背景の装飾リング -->
+      <div class="w-24 h-24 rounded-full bg-white/40 absolute"></div>
+      <div class="text-5xl sm:text-6xl relative z-10 drop-shadow-md ${silClass} select-none">
+        ${animal.icon}
+      </div>
+      ${!isSilhouette ? `<span class="mt-1.5 relative z-10 text-[10px] font-black px-2 py-0.5 rounded-full bg-white/80 text-slate-700 shadow-sm">${animal.group}</span>` : ''}
+    </div>
+  `;
+}
+
+// 200種のマスターデータベース生成（古生代67 + 中生代67 + 新生代66 = 200）
+const RAW_ANIMALS = [
+  // ================= 古生代 (Paleozoic) 67種 =================
+  { name: "アノマロカリス", era: "paleozoic", group: "ラディオドンタ類", size: "やく1m", icon: "🦐", desc: "カンブリアきの うみの おうさま！おおきな ２つの めと、えものを つかむ つめが あったよ。" },
+  { name: "サンヨウチュウ", era: "paleozoic", group: "節足動物", size: "5cm〜70cm", icon: "🪲", desc: "からだが たてに ３つに わかれているから サンヨウチュウ。とても ながい あいだ いきのびたよ。" },
+  { name: "オパビニア", era: "paleozoic", group: "古生物", size: "やく7cm", icon: "🦐", desc: "あたまに ５つの めが あり、まえに ながい ノズルのような うでが １ぽん はえていた ふしぎな いきもの！" },
+  { name: "ハルキゲニア", era: "paleozoic", group: "葉足動物", size: "やく3cm", icon: "🐛", desc: "せなかに とげとげが たくさん あるよ。むかしは じょうげが ぎゃくだと おもわれていたんだ。" },
+  { name: "ピカイア", era: "paleozoic", group: "脊索動物", size: "やく4cm", icon: "🐟", desc: "わたしたち せぼねを もつ どうぶつの とても ふるい ごせんぞさまの なかまだよ。" },
+  { name: "マーレラ", era: "paleozoic", group: "節足動物", size: "やく2cm", icon: "🦀", desc: "あたまに ４ほんの ながい ツノを もつ、ちいさな レースのような うみの むしだよ。" },
+  { name: "ウィワクシア", era: "paleozoic", group: "軟体動物", size: "やく5cm", icon: "🦔", desc: "うろこと とげの よろいを きた、ちいさな ハリネズミのような うみの いきものだよ。" },
+  { name: "ネクトカリス", era: "paleozoic", group: "頭足類", size: "やく5cm", icon: "🦑", desc: "イカや タコの ごせんぞさまかも しれない、ひらひらした ヒレで およぐ いきもの。" },
+  { name: "カナディア", era: "paleozoic", group: "環形動物", size: "やく3cm", icon: "🐛", desc: "からだの よこに キラキラひかる たくさんの けが はえていて、うみを およいでいたよ。" },
+  { name: "シドネイア", era: "paleozoic", group: "節足動物", size: "やく10cm", icon: "🦂", desc: "かたい こうらを もち、うみの そこで サンヨウチュウなどを たべていた いきもの。" },
+  { name: "レアンコイリア", era: "paleozoic", group: "節足動物", size: "やく5cm", icon: "🦐", desc: "まえの あしから ながい ムチのような ヒゲが ３ぼんずつ のびていた うみの いきもの。" },
+  { name: "ハイコウイクチス", era: "paleozoic", group: "無顎類", size: "やく2.5cm", icon: "🐟", desc: "せぼねの もとを もつ、せかいで いちばん ふるい さかなの なかまの ひとつだよ。" },
+  { name: "ミロクンミンギア", era: "paleozoic", group: "無顎類", size: "やく3cm", icon: "🐟", desc: "カンブリアきの うみを およいでいた、ちいさな むかしの さかなだよ。" },
+  { name: "カメロケラス", era: "paleozoic", group: "直角石", size: "やく6m", icon: "🦑", desc: "まっすぐな とんがりぼうしのような カラを もつ、きょだいな イカの なかまだよ！" },
+  { name: "エンドセラス", era: "paleozoic", group: "直角石", size: "やく4m", icon: "🦑", desc: "ながい つつじょうの カラを もつ、オルドビスきの うみの ハンターだよ。" },
+  { name: "アストラスピス", era: "paleozoic", group: "無顎類", size: "やく20cm", icon: "🐡", desc: "ほしのような もようの かたい よろいで あたまを まもっていた むかしの さかな。" },
+  { name: "サカバンバスピス", era: "paleozoic", group: "無顎類", size: "やく25cm", icon: "🐟", desc: "まえに ２つの めが ならんでいて、いつも おどろいたような おとぼけがおの むかしの さかな！" },
+  { name: "アランダスピス", era: "paleozoic", group: "無顎類", size: "やく15cm", icon: "🐟", desc: "あごが なくて、くちを パクパクさせて うみの そこの エサを すいこんでいた さかな。" },
+  { name: "プロミッスム", era: "paleozoic", group: "コノドント", size: "やく40cm", icon: "🐍", desc: "ウナギのように ほそながい からだで、おおきな めを もっていた むかしの いきもの。" },
+  { name: "メガログロッスス", era: "paleozoic", group: "ウミサソリ", size: "やく1m", icon: "🦂", desc: "おおきな ハサミに トゲが たくさん ついている、うみの サソリの なかまだよ。" },
+  { name: "プテリゴトゥス", era: "paleozoic", group: "ウミサソリ", size: "やく2.3m", icon: "🦂", desc: "にんげんよりも おおきな ウミサソリ！おおきな ハサミで さかなを つかまえたよ。" },
+  { name: "ジェケロプテルス", era: "paleozoic", group: "ウミサソリ", size: "やく2.5m", icon: "🦂", desc: "しじょう さいだいの ウミサソリ！ワニよりも おおきくて とっても つよかったんだ。" },
+  { name: "ユーリプテルス", era: "paleozoic", group: "ウミサソリ", size: "やく1m", icon: "🦂", desc: "オールのような うしろあしで うみを スイスイ およいでいた ウミサソリだよ。" },
+  { name: "ブロントスコルピオ", era: "paleozoic", group: "サソリ類", size: "やく90cm", icon: "🦂", desc: "うみから りくへと あがりはじめた、とっても おおきな むかしの サソリだよ。" },
+  { name: "クックソニア", era: "paleozoic", group: "初期植物", size: "やく10cm", icon: "🌱", desc: "りくの うえに はえた、せかいで さいしょのころの ちいさな しょくぶつだよ。" },
+  { name: "ケファラスピス", era: "paleozoic", group: "甲冑魚", size: "やく30cm", icon: "🐟", desc: "ばてい（うまの くつ）の かたちの よろいを あたまに かぶっていた むかしの さかな。" },
+  { name: "ドレパナスピス", era: "paleozoic", group: "甲冑魚", size: "やく35cm", icon: "🐡", desc: "エイのように ひらべったい からだで、うみの そこで くちを うえに むけていたよ。" },
+  { name: "プテラスピス", era: "paleozoic", group: "甲冑魚", size: "やく20cm", icon: "🐟", desc: "はなが とがっていて、よろいの ような カラで からだを まもっていた さかな。" },
+  { name: "ダンクルオステウス", era: "paleozoic", group: "板皮類", size: "やく6m", icon: "🦈", desc: "デボンきの うみの チャンピオン！かたい よろいと ハサミのような あごで なんでも かみくだいたよ。" },
+  { name: "ボトリオレピス", era: "paleozoic", group: "板皮類", size: "やく30cm", icon: "🐟", desc: "よろいの ような カラと、カニの はさみのような むなびれを もっていた さかな。" },
+  { name: "コッコステウス", era: "paleozoic", group: "板皮類", size: "やく40cm", icon: "🐟", desc: "かわや うみで くらしていた、あたまが かたい よろいで おおわれた さかな。" },
+  { name: "ティタニクティス", era: "paleozoic", group: "板皮類", size: "やく5m", icon: "🐋", desc: "ダンクルオステウスの なかまだけど、おおきな くちを あけて プランクトンを たべていたよ。" },
+  { name: "クリマティウス", era: "paleozoic", group: "棘魚類", size: "やく7cm", icon: "🐠", desc: "すべての ヒレに とげとげの ツノが ついていた、サメに ちょっぴり にた さかな。" },
+  { name: "ユーステノプテロン", era: "paleozoic", group: "肉鰭類", size: "やく1.2m", icon: "🐟", desc: "ヒレの なかに ほねが あり、りくを あるく どうぶつへと しんかする とちゅうの さかな。" },
+  { name: "ティクターリク", era: "paleozoic", group: "肉鰭類", size: "やく2.7m", icon: "🐊", desc: "さかなと カエル（りょうせいるい）の まんなかの いきもの！うでたてふせが できたよ。" },
+  { name: "パンデリクティス", era: "paleozoic", group: "肉鰭類", size: "やく1m", icon: "🐊", desc: "ワニのように ひらべったい あたまを もち、あさい みずべで くらしていた さかな。" },
+  { name: "イクチオステガ", era: "paleozoic", group: "初期四肢動物", size: "やく1.5m", icon: "🦎", desc: "４ほんの あしで りくに あがった さいしょのころの どうぶつ！ゆびは ７ほん あったよ。" },
+  { name: "アカントステガ", era: "paleozoic", group: "初期四肢動物", size: "やく60cm", icon: "🦎", desc: "８ほんの ゆびを もつ あしが あったけれど、まだ みずの なかで およぐのが とくいだったよ。" },
+  { name: "クラドセラケ", era: "paleozoic", group: "初期サメ類", size: "やく1.8m", icon: "🦈", desc: "いまの サメの ごせんぞさま！スピードが はやく、うみを スイスイ およいだよ。" },
+  { name: "ステタカントゥス", era: "paleozoic", group: "初期サメ類", size: "やく70cm", icon: "🦈", desc: "せなかに アイロンだいの ような ふしぎな かたちの ヒレを もつ むかしの サメ。" },
+  { name: "メガネウラ", era: "paleozoic", group: "昆虫類", size: "はね70cm", icon: "🪰", desc: "カラスくらい おおきな むかしの トンボ！せきたんきの もりで むしを つかまえていたよ。" },
+  { name: "アースロプレウラ", era: "paleozoic", group: "多足類", size: "やく2.5m", icon: "🐛", desc: "くるまくらい ながい きょだいな ヤスデ！おおきいけれど はっぱを たべる おとなしい むしだよ。" },
+  { name: "プルモノスコルピウス", era: "paleozoic", group: "サソリ類", size: "やく70cm", icon: "🦂", desc: "りくの うえで くらしていた、ネコくらい おおきな むかしの サソリだよ。" },
+  { name: "エリオプス", era: "paleozoic", group: "両生類", size: "やく2m", icon: "🐸", desc: "ワニのように おおきな むかしの カエルや サンショウウオの なかま！りくでも うごけたよ。" },
+  { name: "クラッシギリヌス", era: "paleozoic", group: "両生類", size: "やく2m", icon: "🐍", desc: "うでの あしが とっても ちいさく、ウナギのように みずの なかを およいでいた いきもの。" },
+  { name: "ペデルペス", era: "paleozoic", group: "初期四肢動物", size: "やく1m", icon: "🦎", desc: "あしの ゆびが まえを むいていて、りくの うえを しっかりと あるくことが できたよ。" },
+  { name: "ヒロノムス", era: "paleozoic", group: "初期爬虫類", size: "やく20cm", icon: "🦎", desc: "せかいで いちばん ふるい トカゲの なかま！かたい カラの タマゴを りくに うんだよ。" },
+  { name: "ペトロラコサウルス", era: "paleozoic", group: "爬虫類", size: "やく40cm", icon: "🦎", desc: "ほそながい あしと しっぽを もち、もりで むしを おいかけていた ちいさな トカゲの なかま。" },
+  { name: "ディプロカウルス", era: "paleozoic", group: "両生類", size: "やく1m", icon: "🦎", desc: "あたまが ブーメランの かたちを した ふしぎな いきもの！みずの ながれを うまく つかったよ。" },
+  { name: "ディメトロドン", era: "paleozoic", group: "単弓類", size: "やく3.5m", icon: "🦖", desc: "せなかに おおきな ホ（セイル）を もつ いきもの！きょうりゅうに にているけど ほにゅうるいの なかまだよ。" },
+  { name: "エダフォサウルス", era: "paleozoic", group: "単弓類", size: "やく3.5m", icon: "🦕", desc: "ディメトロドンと おなじく せなかに ホが あるけれど、ちいさな あたまで しょくぶつを たべていたよ。" },
+  { name: "セコドントサウルス", era: "paleozoic", group: "単弓類", size: "やく2.5m", icon: "🐊", desc: "せなかに ホが あり、ワニのように ほそながい あごで さかなを つかまえていたよ。" },
+  { name: "オフィアコドン", era: "paleozoic", group: "単弓類", size: "やく2m", icon: "🐊", desc: "おおきな あたまを もつ、かわや いけの ちかくで くらしていた いきものだよ。" },
+  { name: "コティロリンクス", era: "paleozoic", group: "単弓類", size: "やく6m", icon: "🦕", desc: "タルのように まるまる とした おおきな からだに、ちいさな あたまが ついた いきもの。" },
+  { name: "スクトサウルス", era: "paleozoic", group: "パレイアサウルス類", size: "やく3m", icon: "🐢", desc: "からだが かたい コブの よろいで おおわれた、のんびり はっぱを たべる いきもの。" },
+  { name: "リストロサウルス", era: "paleozoic", group: "単弓類", size: "やく1m", icon: "🐖", desc: "２ほんの キバと クチバシを もつ いきもの。たいへんな だいぜつめつを いきのびた つよい こだよ！" },
+  { name: "ディキノドン", era: "paleozoic", group: "単弓類", size: "やく1.2m", icon: "🐖", desc: "「２ほんの キバ」と いう いみの なまえ。くちばしで しょくぶつを むしって たべていたよ。" },
+  { name: "イノストランケビア", era: "paleozoic", group: "ゴルゴノプス類", size: "やく3.5m", icon: "🐅", desc: "するどい サーベルのような キバを もつ、ペルムきの さいきょう ハンターだよ！" },
+  { name: "ゴルゴノプス", era: "paleozoic", group: "ゴルゴノプス類", size: "やく2m", icon: "🐺", desc: "オオカミのように すばやく はしり、ながい キバで えものを しとめていたよ。" },
+  { name: "エステメノスクス", era: "paleozoic", group: "単弓類", size: "やく4.5m", icon: "🦏", desc: "かおに 王冠（おうかん）のような たくさんの ツノが はえている、カバくらい おおきな いきもの。" },
+  { name: "モスコプス", era: "paleozoic", group: "単弓類", size: "やく2.7m", icon: "🦛", desc: "ぶあつい ずがいこつを もち、なかまどうしで あたまを ぶつけあって くらべっこを していたよ。" },
+  { name: "アンテオサウルス", era: "paleozoic", group: "単弓類", size: "やく5m", icon: "🦖", desc: "とっても おおきな あたまと つよい あごを もつ、ペルムきの おそろしい 肉食どうぶつ。" },
+  { name: "プロキノスクス", era: "paleozoic", group: "キノドン類", size: "やく60cm", icon: "🦦", desc: "カワウソのように みずの なかを およぐのが とくいな、ほにゅうるいに ちかい いきもの。" },
+  { name: "トリナクソドン", era: "paleozoic", group: "キノドン類", size: "やく50cm", icon: "🦊", desc: "からだに けが はえていて、あなを ほって かぞくで くらしていた ほにゅうるいの ごせんぞ。" },
+  { name: "ヘリコプリオン", era: "paleozoic", group: "軟骨魚類", size: "やく7m", icon: "🦈", desc: "したあごの はが ぐるぐるまきの ノコギリ（うずまき）の ようになっている ふしぎな サメ！" },
+  { name: "コエルロサウラヴス", era: "paleozoic", group: "爬虫類", size: "やく40cm", icon: "🦎", desc: "からだの よこに ながい ほねと まくが あり、きから きへと グライダーのように とべたよ！" },
+  { name: "メソサウルス", era: "paleozoic", group: "爬虫類", size: "やく1m", icon: "🐊", desc: "くしの ような ほそい はで、みずの なかの エビを こしとって たべていた いきもの。" },
+
+  // ================= 中生代 (Mesozoic) 67種 =================
+  { name: "ティラノサウルス", era: "mesozoic", group: "獣脚類", size: "やく12m", icon: "🦖", desc: "だいにんきの きょうりゅうの おうさま！バナナくらい おおきな キバで なんでも かみくだくよ。" },
+  { name: "トリケラトプス", era: "mesozoic", group: "角竜類", size: "やく9m", icon: "🦕", desc: "かおに ３ぼんの ツノと おおきな エリかざりを もつ、とっても つよい そうしょくきょうりゅう！" },
+  { name: "ステゴサウルス", era: "mesozoic", group: "剣竜類", size: "やく9m", icon: "🦕", desc: "せなかに ２れつの おおきな いた（こつばん）と、しっぽに ４ほんの スパイクを もつよ。" },
+  { name: "ブラキオサウルス", era: "mesozoic", group: "竜脚類", size: "やく25m", icon: "🦕", desc: "まえあしが ながくて くびが たかく のびているから、たかい きの はっぱも へっちゃら！" },
+  { name: "プテラノドン", era: "mesozoic", group: "翼竜", size: "つばさ7m", icon: "🦅", desc: "はが なくて、あたまの うしろに ながい トサカが ある、おおぞらを とぶ よくりゅうだよ。" },
+  { name: "モササウルス", era: "mesozoic", group: "海生爬虫類", size: "やく15m", icon: "🐋", desc: "はくあきの うみの おうじゃ！クジラくらい おおきな トカゲの なかまで、サメも たべたよ。" },
+  { name: "スピノサウルス", era: "mesozoic", group: "獣脚類", size: "やく15m", icon: "🦖", desc: "せなかに おおきな ホを もち、ワニのような くちで おおきな さかなを つかまえていたよ。" },
+  { name: "ヴェロキラプトル", era: "mesozoic", group: "獣脚類", size: "やく2m", icon: "🦖", desc: "あしに カギヅメを もつ、ちいさいけれど かしこくて スピードが はやい 羽毛きょうりゅう！" },
+  { name: "アンキロサウルス", era: "mesozoic", group: "鎧竜類", size: "やく8m", icon: "🐢", desc: "かたい よろいの せなかと、しっぽの さきに おおきな ハンマーを もつ 戦車のような きょうりゅう。" },
+  { name: "フタバスズキリュウ", era: "mesozoic", group: "首長竜", size: "やく7m", icon: "🦕", desc: "にほん（ふくしまけん）で みつかった、ながい くびと ４まいの ヒレを もつ うみの いきもの！" },
+  { name: "アーケオプテリクス", era: "mesozoic", group: "鳥類・獣脚類", size: "やく50cm", icon: "🦜", desc: "「しそちょう」と よばれるよ。つばさに ツメが あり、くちには はが はえていた むかしの とり。" },
+  { name: "アンモナイト", era: "mesozoic", group: "頭足類", size: "10cm〜2m", icon: "🐚", desc: "うずまきもようの カラを もつ、イカや タコの なかま。ちゅうせいだいの うみに たくさん いたよ。" },
+  { name: "アロサウルス", era: "mesozoic", group: "獣脚類", size: "やく9.5m", icon: "🦖", desc: "ジュラきの 肉食きょうりゅうの スター！めの うえに ちいさな ツノの ような かざりが あるよ。" },
+  { name: "ディプロドクス", era: "mesozoic", group: "竜脚類", size: "やく27m", icon: "🦕", desc: "ムチのように とっても ながい しっぽを もつ、でんしゃよりも ながい きょうりゅうだよ。" },
+  { name: "アパトサウルス", era: "mesozoic", group: "竜脚類", size: "やく22m", icon: "🦕", desc: "ふとい あしと ながい くびを もつ おおきな きょうりゅう。むかしは ブロントサウルスとも よばれたよ。" },
+  { name: "イグアノドン", era: "mesozoic", group: "鳥脚類", size: "やく10m", icon: "🦕", desc: "おやゆびに とんがった スパイク（ツメ）を もつ、２ほんあしでも ４ほんあしでも あるけた きょうりゅう。" },
+  { name: "パラサウロロフス", era: "mesozoic", group: "鳥脚類", size: "やく10m", icon: "🦕", desc: "あたまから うしろに ながく のびた トサカで、ラッパのような おおきな こえを だせたよ！" },
+  { name: "パキケファロサウルス", era: "mesozoic", group: "堅頭竜類", size: "やく4.5m", icon: "🦖", desc: "あたまの てっぺんが ヘルメットのように ぶあつい ほねで できている きょうりゅうだよ。" },
+  { name: "マイアサウラ", era: "mesozoic", group: "鳥脚類", size: "やく9m", icon: "🦕", desc: "「よい おかあさん トカゲ」と いう なまえ。すを つくって あかちゃんを だいじに そだてたよ。" },
+  { name: "オヴィラプトル", era: "mesozoic", group: "獣脚類", size: "やく2m", icon: "🦚", desc: "トサカと クチバシを もつ きょうりゅう。じぶんの タマゴを だいじに あたためていた やさしい おやだよ。" },
+  { name: "ガリミムス", era: "mesozoic", group: "獣脚類", size: "やく6m", icon: "🦩", desc: "ダチョウに そっくりな きょうりゅう！ながい あしで くるまくらい はやく はしることが できたよ。" },
+  { name: "テリジノサウルス", era: "mesozoic", group: "獣脚類", size: "やく10m", icon: "🦖", desc: "うでの さきに カマのように ながい（1mも ある！）ツメを もつ、しょくぶつを たべる きょうりゅう。" },
+  { name: "デイノニクス", era: "mesozoic", group: "獣脚類", size: "やく3.4m", icon: "🦖", desc: "うしろあしの おおきな カギヅメで えものに とびかかる、なかまと きょうりょくして かりをする ハンター。" },
+  { name: "カルノタウルス", era: "mesozoic", group: "獣脚類", size: "やく8m", icon: "🦖", desc: "めの うえに ウシのような ２ほんの ツノが はえている、はしるのが はやい 肉食きょうりゅう。" },
+  { name: "ギガノトサウルス", era: "mesozoic", group: "獣脚類", size: "やく13m", icon: "🦖", desc: "ティラノサウルスに まけないくらい おおきな、みなみアメリカの きょだい 肉食きょうりゅう！" },
+  { name: "カルカロドントサウルス", era: "mesozoic", group: "獣脚類", size: "やく13m", icon: "🦖", desc: "「ホホジロザメの はを もつ トカゲ」と いう いみで、ナイフのような ギザギザの はを もつよ。" },
+  { name: "バリオニクス", era: "mesozoic", group: "獣脚類", size: "やく9m", icon: "🐊", desc: "ワニのような ほそながい くちと、おやゆびの おおきな ツメで さかなを つかまえていたよ。" },
+  { name: "ケラトサウルス", era: "mesozoic", group: "獣脚類", size: "やく6m", icon: "🦖", desc: "はなの うえに ツノが あり、せなかにも ちいさな トゲが ならんでいる ジュラきの きょうりゅう。" },
+  { name: "ディロフォサウルス", era: "mesozoic", group: "獣脚類", size: "やく6m", icon: "🦖", desc: "あたまに ２まいの うすい トサカが ならんで ついている、ジュラき はじめの 肉食きょうりゅう。" },
+  { name: "コエロフィシス", era: "mesozoic", group: "獣脚類", size: "やく3m", icon: "🦖", desc: "ほねの なかが ストローのように かるくて、とっても すばやく うごけた むかしの きょうりゅう。" },
+  { name: "エオラプトル", era: "mesozoic", group: "初期恐竜", size: "やく1m", icon: "🦎", desc: "せかいで いちばん ふるい きょうりゅうの ひとつ！イヌくらいの おおきさだったよ。" },
+  { name: "ヘレラサウルス", era: "mesozoic", group: "初期恐竜", size: "やく4m", icon: "🦖", desc: "さんじょうきに かつやくした、はやい じだいから すでに おおきかった 肉食きょうりゅう。" },
+  { name: "プラテオサウルス", era: "mesozoic", group: "竜脚形類", size: "やく8m", icon: "🦕", desc: "ながい くびを もつ そうしょくきょうりゅうの ごせんぞさま。２ほんあしでも たてたよ。" },
+  { name: "アルゼンチノサウルス", era: "mesozoic", group: "竜脚類", size: "やく35m", icon: "🦕", desc: "ちきゅうじょうで いちばん おおきかった どうぶつの ひとつ！おもさは ゾウ 10とうぶん 以上！" },
+  { name: "スーパーサウルス", era: "mesozoic", group: "竜脚類", size: "やく34m", icon: "🦕", desc: "くびも しっぽも ちょうながい！その なの とおり スーパーおおきな きょうりゅうだよ。" },
+  { name: "カマラサウルス", era: "mesozoic", group: "竜脚類", size: "やく18m", icon: "🦕", desc: "しかくい あたまと じょうぶな はを もち、かたい えだや はっぱも バリバリ たべられたよ。" },
+  { name: "アマルガサウルス", era: "mesozoic", group: "竜脚類", size: "やく10m", icon: "🦕", desc: "くびから せなかに かけて、２れつの ながい トゲが ならんでいる かっこいい きょうりゅう！" },
+  { name: "ニジェールサウルス", era: "mesozoic", group: "竜脚類", size: "やく9m", icon: "🦕", desc: "そうじきのように ひろがった くちに 500ぽんもの はが ならび、じめんの くさを たべていたよ。" },
+  { name: "ケントロサウルス", era: "mesozoic", group: "剣竜類", size: "やく4.5m", icon: "🦕", desc: "ステゴサウルスの なかまで、こしから しっぽに かけて ながい トゲが たくさん はえているよ。" },
+  { name: "エウオプロケファルス", era: "mesozoic", group: "鎧竜類", size: "やく6m", icon: "🐢", desc: "まぶたまで かたい ほねの よろいで まもられていた、あんぜんバッチリの よろいりゅう。" },
+  { name: "スティラコサウルス", era: "mesozoic", group: "角竜類", size: "やく5.5m", icon: "🦕", desc: "はなに ながい １ぽんの ツノ、エリかざりの まわりに たくさんの トゲが ある ハデな ツノ竜！" },
+  { name: "プロトケラトプス", era: "mesozoic", group: "角竜類", size: "やく1.8m", icon: "🐖", desc: "ヒツジくらいの おおきさの ツノ竜。はなの ツノは まだ ちいさくて、エリかざりが あるよ。" },
+  { name: "パキリノサウルス", era: "mesozoic", group: "角竜類", size: "やく6m", icon: "🦏", desc: "ツノの かわりに、はなの うえに おおきくて ぶあつい コブを もつ ツノ竜の なかまだよ。" },
+  { name: "エドモントサウルス", era: "mesozoic", group: "鳥脚類", size: "やく12m", icon: "🦆", desc: "カモノハシのような くちばしと、たくさんの はを もち、おおきな むれで くらしていたよ。" },
+  { name: "コリトサウルス", era: "mesozoic", group: "鳥脚類", size: "やく9m", icon: "🦕", desc: "あたまの うえに おさらのような まるい トサカが ついている、カモノハシ竜の なかま。" },
+  { name: "コンプソグナトゥス", era: "mesozoic", group: "獣脚類", size: "やく1m", icon: "🐓", desc: "ニワトリくらいの かるくて ちいさな きょうりゅう！トカゲや むしを おいかけていたよ。" },
+  { name: "ミクロラプトル", era: "mesozoic", group: "獣脚類", size: "やく80cm", icon: "🐦", desc: "うでだけでなく、あしにも つばさが あった！４まいの つばさで もりの中を とんでいたよ。" },
+  { name: "シノサウロプテリクス", era: "mesozoic", group: "獣脚類", size: "やく1m", icon: "🦊", desc: "しましまもようの ふわふわな 羽毛（うもう）が あったことが わかった さいしょの きょうりゅう！" },
+  { name: "デイノケイルス", era: "mesozoic", group: "獣脚類", size: "やく11m", icon: "🦆", desc: "2.4mもの おおきな うでと カモノハシのような くち、せなかに コブを もつ ふしぎな きょうりゅう。" },
+  { name: "フクイラプトル", era: "mesozoic", group: "獣脚類", size: "やく4.2m", icon: "🦖", desc: "にほんの ふくいけんで みつかった、うでの ツメが とても するどい カッコいい きょうりゅう！" },
+  { name: "フクイサウルス", era: "mesozoic", group: "鳥脚類", size: "やく4.7m", icon: "🦕", desc: "にほんの ふくいけんで みつかった、しょくぶつを たべる イグアノドンの なかまだよ。" },
+  { name: "カムイサウルス", era: "mesozoic", group: "鳥脚類", size: "やく8m", icon: "🦕", desc: "ほっかいどう（むかわちょう）で ぜんしんの ほねが きれいに みつかった にほんの きょうりゅう！" },
+  { name: "タンバティタニス", era: "mesozoic", group: "竜脚類", size: "やく15m", icon: "🦕", desc: "ひょうごけん（たんば）で みつかった、くびと しっぽが ながい にほんの おおきな きょうりゅう！" },
+  { name: "ケツァルコアトルス", era: "mesozoic", group: "翼竜", size: "つばさ11m", icon: "✈️", desc: "ちきゅうじょうで いちばん おおきな とぶ いきもの！ちいさな ひこうきくらい おおきかったよ。" },
+  { name: "ランフォリンクス", era: "mesozoic", group: "翼竜", size: "つばさ1.8m", icon: "🦇", desc: "しっぽの さきに ひしがたの カジが あり、するどい はで さかなを つかまえた ジュラきの よくりゅう。" },
+  { name: "ディモルフォドン", era: "mesozoic", group: "翼竜", size: "つばさ1.4m", icon: "🦜", desc: "パフィン（とり）のように おおきな あたまと ２しゅるいの はを もつ むかしの よくりゅう。" },
+  { name: "タペヤラ", era: "mesozoic", group: "翼竜", size: "つばさ3.5m", icon: "🦜", desc: "あたまに ヨットの ホのような とっても カラフルで おおきな トサカを もつ よくりゅう。" },
+  { name: "プテロダウストロ", era: "mesozoic", group: "翼竜", size: "つばさ2.5m", icon: "🦩", desc: "したあごに 1000ぽんもの ブラシのような はが あり、フラミンゴのように エサを こしとったよ。" },
+  { name: "エラスモサウルス", era: "mesozoic", group: "首長竜", size: "やく14m", icon: "🦕", desc: "からだの はんぶん いじょうが くび！70こ 以上の ほねが つながった ちょうながい くびを もつよ。" },
+  { name: "プレシオサウルス", era: "mesozoic", group: "首長竜", size: "やく3.5m", icon: "🦕", desc: "４まいの ヒレで うみの なかを とぶように およいでいた、首長竜の だいひょうだよ。" },
+  { name: "リオプレウロドン", era: "mesozoic", group: "首長竜", size: "やく6.5m", icon: "🐊", desc: "くびが みじかくて あたまが おおきい 首長竜！つよい あごで ジュラきの うみを しはいしたよ。" },
+  { name: "クロノサウルス", era: "mesozoic", group: "首長竜", size: "やく10m", icon: "🐋", desc: "ギリシャしんわの 神さまの なまえを もつ、きょだいな あごと キバを もつ うみの はちゅうるい。" },
+  { name: "イクチオサウルス", era: "mesozoic", group: "魚竜", size: "やく2m", icon: "🐬", desc: "イルカに そっくりな かたちを した うみの はちゅうるい！うみの なかで あかちゃんを うんだよ。" },
+  { name: "ショニサウルス", era: "mesozoic", group: "魚竜", size: "やく15m", icon: "🐋", desc: "クジラのように ふっくらした からだを もつ、とっても おおきな むかしの ぎょりゅうだよ。" },
+  { name: "アーケロン", era: "mesozoic", group: "海ガメ類", size: "やく4m", icon: "🐢", desc: "じどうしゃくらい おおきな しじょう さいだいの ウミガメ！こうらは かるく できていたよ。" },
+  { name: "サルコスクス", era: "mesozoic", group: "ワニ形類", size: "やく12m", icon: "🐊", desc: "「スーパーワニ」と よばれる きょだいワニ！みずべに ちかづいた きょうりゅうも おそったよ。" },
+  { name: "ベレムナイト", era: "mesozoic", group: "頭足類", size: "やく30cm", icon: "🦑", desc: "イカの ごせんぞさま！からだの なかに 弾丸（だんがん）のような かたい ほねを もっていたよ。" },
+
+  // ================= 新生代 (Cenozoic) 66種 =================
+  { name: "ケナガマンモス", era: "cenozoic", group: "長鼻目", size: "たかさ3.5m", icon: "🦣", desc: "さむい ひょうがきを いきぬいた けむくじゃらの ゾウ！ながく まがった キバで ゆきを ほったよ。" },
+  { name: "スミロドン", era: "cenozoic", group: "ネコ科", size: "やく2m", icon: "🐅", desc: "サーベルタイガーの だいひょう！ナイフのように ながい ２ほんの キバを もつ つよい ネコの なかま。" },
+  { name: "ドードー", era: "cenozoic", group: "ハト目", size: "やく1m", icon: "🦤", desc: "モーリシャスとうに すんでいた、つばさが ちいさくて とべない まるまる とした とりだよ。" },
+  { name: "ジャイアントモア", era: "cenozoic", group: "モア目", size: "たかさ3.6m", icon: "🦩", desc: "ニュージーランドに いた おおきな とり！つばさが まったく なくて、くびを のばすと とっても たかいよ。" },
+  { name: "メガテリウム", era: "cenozoic", group: "ナマケモノ類", size: "やく6m", icon: "🦥", desc: "ゾウくらい おおきな きょだい ナマケモノ！うしろあしで たって、たかい きの はっぱを たべたよ。" },
+  { name: "パラケラテリウム", era: "cenozoic", group: "サイ科", size: "たかさ5m", icon: "🦏", desc: "ツノが ない サイの なかまで、りくの ほにゅうるいで さいだい級の とっても おおきな どうぶつ！" },
+  { name: "アルシノイテリウム", era: "cenozoic", group: "重脚目", size: "やく3.4m", icon: "🦏", desc: "はなの うえに ならんで はえた ２ほんの きょだいな ツノが かっこいい、サイに にた どうぶつ。" },
+  { name: "ガストルニス", era: "cenozoic", group: "鳥類", size: "たかさ2m", icon: "🦃", desc: "にんげんよりも おおきな とり！おおきな クチバシで かたい きのみや しょくぶつを くだいて たべたよ。" },
+  { name: "フォルスラコス", era: "cenozoic", group: "恐鳥類", size: "たかさ2.5m", icon: "🦅", desc: "とぶかわりに はしるのが とくいな おおきな とり！するどい クチバシで えものを つかまえたよ。" },
+  { name: "メガロドン", era: "cenozoic", group: "ネズミザメ目", size: "やく18m", icon: "🦈", desc: "ちきゅうじょうで さいきょうの きょだいザメ！てのひらより おおきな ギザギザの はを もっていたよ。" },
+  { name: "ステラーカイギュウ", era: "cenozoic", group: "海牛目", size: "やく8m", icon: "🦭", desc: "ジュゴンや マナティーの なかまで、さむい うみで コンブを たべていた おとなしい きょだい かいじゅう。" },
+  { name: "フクロオオカミ", era: "cenozoic", group: "有袋類", size: "やく1.8m", icon: "🐺", desc: "せなかに トラのような しまもようが あり、おなかに あかちゃんを いれる フクロが あった どうぶつ。" },
+  { name: "リョコウバト", era: "cenozoic", group: "ハト目", size: "やく40cm", icon: "🕊️", desc: "むかしは そらが くらくなるほど なんおくわもの おおきな むれで とんでいた ハトだよ。" },
+  { name: "ケブカサイ", era: "cenozoic", group: "サイ科", size: "やく3.8m", icon: "🦏", desc: "マンモスと おなじ じだいに くらしていた、ふさふさの けと ながい ツノを もつ サイだよ。" },
+  { name: "ギガントピテクス", era: "cenozoic", group: "ヒト科", size: "たかさ3m", icon: "🦍", desc: "オランウータンの なかまで、しじょう さいだいの サルの なかま！タケなどを たべていたよ。" },
+  { name: "グリプトドン", era: "cenozoic", group: "アルマジロ類", size: "やく3.3m", icon: "🐢", desc: "くるまくらい おおきな アルマジロの なかま！かたい ドームの こうらと トゲしっぽで 身を まもったよ。" },
+  { name: "ドエディクルス", era: "cenozoic", group: "アルマジロ類", size: "やく4m", icon: "🦔", desc: "グリプトドンの なかまで、しっぽの さきに トゲトゲの こんぼうを もっていた どうぶつ。" },
+  { name: "オオツノジカ", era: "cenozoic", group: "シカ科", size: "ツノ幅3.6m", icon: "🦌", desc: "はばが 3.6mも ある、とっても おおきくて りっぱな ツノを もっていた ひょうがきの シカ！" },
+  { name: "ホラアナグマ", era: "cenozoic", group: "クマ科", size: "やく3.5m", icon: "🐻", desc: "どうくつ（ほらあな）の なかで ふゆごもりを していた、いまの ヒグマよりも おおきな クマ。" },
+  { name: "ショートフェイスベア", era: "cenozoic", group: "クマ科", size: "たかさ3.7m", icon: "🐻", desc: "あしが ながくて はしるのが とっても はやかった、きょだいな むかしの クマだよ。" },
+  { name: "ダイアウルフ", era: "cenozoic", group: "イヌ科", size: "やく1.5m", icon: "🐺", desc: "いまの オオカミよりも がっしりしていて、あごの ちからが とっても つよかった むかしの オオカミ。" },
+  { name: "エピキオン", era: "cenozoic", group: "イヌ科", size: "やく2.4m", icon: "🐕", desc: "ライオンくらい おおきかった、しじょう さいだいの イヌの なかま！ほねまで かみくだいたよ。" },
+  { name: "アンドリューサルクス", era: "cenozoic", group: "偶蹄目・鯨凹歯類", size: "やく4.5m", icon: "🐺", desc: "あたまだけで 80cmも ある！オオカミのような すがたの、りくで さいだい級の 肉食ほにゅうるい。" },
+  { name: "エンテロドン", era: "cenozoic", group: "鯨偶蹄目", size: "やく3m", icon: "🐗", desc: "おおきな あごと コブのある かおを もち、なんでも たべる たくましい イノシシの なかま。" },
+  { name: "ダエオドン", era: "cenozoic", group: "鯨偶蹄目", size: "やく3.6m", icon: "🐗", desc: "ウシくらい おおきな エンテロドンの なかま！つよい あごで ほねも バリバリ くだいたよ。" },
+  { name: "ウインタテリウム", era: "cenozoic", group: "恐角目", size: "やく4m", icon: "🦏", desc: "あたまに ６ぽんの コブのような ツノと、ながい ケンシを もつ サイくらいの どうぶつ。" },
+  { name: "ブロントテリウム", era: "cenozoic", group: "奇蹄目", size: "たかさ2.5m", icon: "🦏", desc: "はなの うえに Ｙの じの かたちを した おおきな ツノを もつ、ウマや サイに ちかい どうぶつ。" },
+  { name: "カリコテリウム", era: "cenozoic", group: "奇蹄目", size: "やく2.6m", icon: "🦍", desc: "ウマに にた かおで、ゴリラのように ながい うでと おおきな ツメを もつ ふしぎな どうぶつ。" },
+  { name: "ヒラコテリウム", era: "cenozoic", group: "ウマ科", size: "やく60cm", icon: "🐕", desc: "ウマの いちばん ふるい ごせんぞさま！キツネくらいの ちいさな からだで もりに すんでいたよ。" },
+  { name: "メソヒップス", era: "cenozoic", group: "ウマ科", size: "やく1.2m", icon: "🐎", desc: "あしの ゆびが ３ぼんに なり、そうげんを はしりはじめた ウマの ごせんぞさまだよ。" },
+  { name: "ヒッパリオン", era: "cenozoic", group: "ウマ科", size: "やく1.4m", icon: "🦓", desc: "いまの ウマに そっくりだけど、あしの よこに ちいさな ゆびが のこっていた むかしの ウマ。" },
+  { name: "マクラウケニア", era: "cenozoic", group: "滑距目", size: "やく3m", icon: "🦙", desc: "ラクダのような からだに、ゾウのような みじかい ハナが ついた みなみアメリカの ふしぎな どうぶつ。" },
+  { name: "トクソドン", era: "cenozoic", group: "南蹄目", size: "やく2.7m", icon: "🦛", desc: "カバのように みずべで くらしていた、みなみアメリカ どくじの おおきな どうぶつだよ。" },
+  { name: "ティラコスミルス", era: "cenozoic", group: "有袋類", size: "やく1.5m", icon: "🐅", desc: "スミロドンに そっくりな サーベルの キバを もつ、おなかに フクロが ある カンガルーの なかま！" },
+  { name: "ティラコレオ", era: "cenozoic", group: "有袋類", size: "やく1.5m", icon: "🦁", desc: "「フクロライオン」と よばれる、オーストラリア さいきょうの 肉食有袋類！きのぼりも とくい。" },
+  { name: "ディプロトドン", era: "cenozoic", group: "有袋類", size: "やく3m", icon: "🦛", desc: "ウォンバットや コアラの なかまで、サイくらい おおきくなった しじょう さいだいの 有袋類！" },
+  { name: "プロコプトドン", era: "cenozoic", group: "有袋類", size: "たかさ2m", icon: "🦘", desc: "かおが まるくて まえを むいた めを もつ、とっても おおきな むかしの カンガルー。" },
+  { name: "メガラニア", era: "cenozoic", group: "オオトカゲ科", size: "やく5.5m", icon: "🦎", desc: "コモドオオトカゲの なかまで、ワニよりも おおきかった しじょう さいだいの りくの トカゲ！" },
+  { name: "ティタノボア", era: "cenozoic", group: "ボア科", size: "やく13m", icon: "🐍", desc: "バスよりも ながくて ふとい、ちきゅうじょうで いちばん おおきかった きょだいな ヘビ！" },
+  { name: "カルボネミス", era: "cenozoic", group: "曲頸類", size: "やく3m", icon: "🐢", desc: "こうらだけで 1.7mも ある！ティタノボアと おなじ もりで くらしていた きょだいな カメ。" },
+  { name: "メイオラニア", era: "cenozoic", group: "カメ目", size: "やく2.5m", icon: "🐢", desc: "あたまに ウシのような ２ほんの ツノと、しっぽに トゲを もつ かっこいい りくガメ。" },
+  { name: "パキケトゥス", era: "cenozoic", group: "クジラ目", size: "やく1.8m", icon: "🐺", desc: "なんと クジラの ごせんぞさま！オオカミのような すがたで、りくを あるき みずべで さかなを とったよ。" },
+  { name: "アンブロケトゥス", era: "cenozoic", group: "クジラ目", size: "やく3m", icon: "🐊", desc: "「あるく クジラ」と いう いみ！ワニのように りくでも みずでも かつやくした クジラの ごせんぞ。" },
+  { name: "バシロサウルス", era: "cenozoic", group: "クジラ目", size: "やく18m", icon: "🐋", desc: "ウミヘビのように ほそながい からだの きょだいクジラ！ちいさな うしろあしが のこっていたよ。" },
+  { name: "ドルドン", era: "cenozoic", group: "クジラ目", size: "やく5m", icon: "🐬", desc: "イルカのように グループで うみを およいでいた、むかしの ハクジラの なかまだよ。" },
+  { name: "リヴィアタン", era: "cenozoic", group: "マッコウクジラ類", size: "やく17m", icon: "🐋", desc: "36cmもの ちょうきょだいな キバを もつ むかしの マッコウクジラ！メガロドンとも たたかったかも。" },
+  { name: "デスモスチルス", era: "cenozoic", group: "束柱目", size: "やく2m", icon: "🦛", desc: "にほんで たくさん ほねが みつかる、カバのように うみべで かいそうを たべていた いきもの。" },
+  { name: "パレオパラドキシア", era: "cenozoic", group: "束柱目", size: "やく2.2m", icon: "🦭", desc: "デスモスチルスの なかまで、うみと りくの りょうほうで くらしていた ふしぎな ほにゅうるい。" },
+  { name: "ナウマンゾウ", era: "cenozoic", group: "長鼻目", size: "たかさ2.8m", icon: "🐘", desc: "むかしの にほんに たくさん すんでいた ゾウ！のじりこ（ながのけん）で ほねが よく みつかるよ。" },
+  { name: "ステゴドン", era: "cenozoic", group: "長鼻目", size: "たかさ3.5m", icon: "🐘", desc: "まっすぐ ながい キバを もつ ゾウの なかま。あけぼのゾウなど にほんにも なかまが いたよ。" },
+  { name: "デイノテリウム", era: "cenozoic", group: "長鼻目", size: "たかさ4m", icon: "🐘", desc: "したあごから ２ほんの キバが したむきに はえている、とっても かわった かおの ゾウ！" },
+  { name: "プラティベロドン", era: "cenozoic", group: "長鼻目", size: "やく3m", icon: "🐘", desc: "したあごが シャベル（スコップ）のように ひらたく なっていて、みずくさを すくって たべていたよ。" },
+  { name: "ゴンフォテリウム", era: "cenozoic", group: "長鼻目", size: "やく3m", icon: "🐘", desc: "うえの あごと したの あごの りょうほうに、あわせて ４ほんの キバが あった むかしの ゾウ。" },
+  { name: "レプティクティディウム", era: "cenozoic", group: "レプティクティス目", size: "やく90cm", icon: "🦘", desc: "ながい ハナと ながい うしろあしを もち、カンガルーのように ピョンピョン はねて むしを とったよ。" },
+  { name: "ダーウィニウス", era: "cenozoic", group: "霊長目", size: "やく58cm", icon: "🐒", desc: "「イーダ」と いう なまえで ゆうめいな、キツネザルに にた むかしの サルの ごせんぞさま。" },
+  { name: "アルゲンタヴィス", era: "cenozoic", group: "タカ目", size: "つばさ7m", icon: "🦅", desc: "しじょう さいだい級の とぶ とり！コンドルの なかまで、じょうしょうきりゅうに のって そらを まったよ。" },
+  { name: "ペラゴルニス", era: "cenozoic", group: "ペラゴルニス目", size: "つばさ6.5m", icon: "🕊️", desc: "クチバシに はの ような ギザギザの トゲが ならんでいて、すべる さかなを がっちり つかまえたよ。" },
+  { name: "エピオルニス", era: "cenozoic", group: "エピオルニス目", size: "たかさ3m", icon: "🦤", desc: "「ゾウどり」と よばれた マダガスカルの とべない とり！タマゴは ニワトリの 150こぶんも あったよ。" },
+  { name: "オオウミガラス", era: "cenozoic", group: "チドリ目", size: "やく80cm", icon: "🐧", desc: "ペンギンに そっくりだけど きたの うみに いた とり。およぎは とくいだけど とべなかったよ。" },
+  { name: "クアッガ", era: "cenozoic", group: "ウマ科", size: "やく2.5m", icon: "🦓", desc: "からだの まえはんぶんは シマウマ、うしろはんぶんは ちゃいろの ウマという ふしぎな もようの どうぶつ。" },
+  { name: "ニホンオオカミ", era: "cenozoic", group: "イヌ科", size: "やく1m", icon: "🐺", desc: "むかしの にほんの もりに すんでいて、はたけを あらす イノシシから ひとを まもってくれていたよ。" },
+  { name: "エゾオオカミ", era: "cenozoic", group: "イヌ科", size: "やく1.3m", icon: "🐺", desc: "ほっかいどうに すんでいた、ニホンオオカミよりも おおきくて けが ふわふわな オオカミ。" },
+  { name: "ニホンカワウソ", era: "cenozoic", group: "イタチ科", size: "やく1m", icon: "🦦", desc: "むかしの にほんの かわや うみに たくさん いた、およぎが じょうずで かわいい カワウソだよ。" },
+  { name: "ヨウスコウカワイルカ", era: "cenozoic", group: "クジラ目", size: "やく2.5m", icon: "🐬", desc: "ちゅうごくの おおきな かわ（ちょうこう）に すんでいた、めが ちいさくて ながい クチバシの イルカ。" },
+  { name: "カリブモンクアザラシ", era: "cenozoic", group: "アザラシ科", size: "やく2.4m", icon: "🦭", desc: "あたたかい カリブかいの しまじまに すんでいた、おだやかで ひとを おそれない アザラシ。" },
+  { name: "ブルーバック", era: "cenozoic", group: "ウシ科", size: "やく2.5m", icon: "🦌", desc: "けなみが あおく かがやいて みえたことから「あおい けもの」と よばれた アフリカの どうぶつ。" }
+];
+
+// ID (No.001〜No.200) を付与
+const ANIMALS = RAW_ANIMALS.map((a, idx) => ({
+  id: idx + 1,
+  noStr: `No.${String(idx + 1).padStart(3, '0')}`,
+  ...a
+}));
+
+/**
+ * ============================================================================
+ * 4. 小学校1年生レベルの国語問題データベース（55問＋多彩なバリエーション）
+ *    - particle: 助詞（て・に・を・は・が・の・へ・と・で）の穴埋め
+ *    - order:    文の並び替え（主語・修飾語・述語など）
+ *    - match:    言葉のつながり・主語述語選択
+ * ============================================================================
+ */
+const QUESTIONS = [
+  // --- 1. 助詞（て・に・を・は・が・の・へ・と・で）の穴埋め問題 (25問) ---
+  {
+    type: 'particle',
+    emoji: '🍎',
+    prompt: 'わたし（　） りんご（　） たべます。',
+    choices: ['は ／ を', 'を ／ は', 'に ／ で', 'と ／ へ'],
+    answer: 0,
+    explanation: '「わたし は」と「りんご を」で、だれが なにを するのか わかるね！'
+  },
+  {
+    type: 'particle',
+    emoji: '🏫',
+    prompt: 'あした ともだち（　） がっこう（　） いきます。',
+    choices: ['と ／ へ', 'を ／ が', 'は ／ を', 'の ／ で'],
+    answer: 0,
+    explanation: 'いっしょに いくときは「ともだち と」、むかう ばしょは「がっこう へ（に）」を つかうよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '🐶',
+    prompt: 'こうえん（　） いぬ（　） はしっています。',
+    choices: ['で ／ が', 'を ／ に', 'へ ／ を', 'の ／ と'],
+    answer: 0,
+    explanation: 'うごく ばしょは「こうえん で」、うごいている ものは「いぬ が」だね！'
+  },
+  {
+    type: 'particle',
+    emoji: '📚',
+    prompt: 'つくえ（　） うえ（　） えほんが あります。',
+    choices: ['の ／ に', 'を ／ で', 'は ／ を', 'と ／ が'],
+    answer: 0,
+    explanation: '「つくえ の うえ に」で、えほんが ある ばしょを ただしく あらわせるよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '⚽',
+    prompt: 'ぼく（　） ボール（　） けりました。',
+    choices: ['は ／ を', 'を ／ は', 'に ／ と', 'で ／ へ'],
+    answer: 0,
+    explanation: '「ぼく は ボール を けりました」と すると とても わかりやすい 文になるね！'
+  },
+  {
+    type: 'particle',
+    emoji: '🚌',
+    prompt: 'バス（　） のって どうぶつえん（　） いきました。',
+    choices: ['に ／ へ', 'を ／ で', 'が ／ の', 'と ／ を'],
+    answer: 0,
+    explanation: 'のりものに のるときは「バス に」、いく ばしょは「どうぶつえん へ」だよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '✏️',
+    prompt: 'えんぴつ（　） ノート（　） じを かきます。',
+    choices: ['で ／ に', 'を ／ が', 'と ／ を', 'は ／ へ'],
+    answer: 0,
+    explanation: 'どうぐを つかうときは「えんぴつ で」、かく ばしょは「ノート に」を つかうよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '🌸',
+    prompt: 'はる（　） なると さくら（　） さきます。',
+    choices: ['に ／ が', 'を ／ は', 'で ／ を', 'と ／ へ'],
+    answer: 0,
+    explanation: 'きせつが かわるときは「はる に」、はなが さくときは「さくら が」だね！'
+  },
+  {
+    type: 'particle',
+    emoji: '🥛',
+    prompt: 'あさ ぎゅうにゅう（　） のみました。',
+    choices: ['を', 'が', 'に', 'で'],
+    answer: 0,
+    explanation: 'なにを のんだのか 言うときは「ぎゅうにゅう を」と するよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '🐱',
+    prompt: 'いす（　） した（　） ねこが ねています。',
+    choices: ['の ／ に', 'を ／ で', 'が ／ へ', 'と ／ は'],
+    answer: 0,
+    explanation: '「いす の した に」で、ねこが ねている ばしょが ぴったり わかるね！'
+  },
+  {
+    type: 'particle',
+    emoji: '🏊',
+    prompt: 'なつやすみ（　） プール（　） およぎました。',
+    choices: ['に ／ で', 'を ／ に', 'は ／ へ', 'と ／ が'],
+    answer: 0,
+    explanation: '「なつやすみ に」「プール で」と つなげると、いつ どこで およいだか わかるよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '👩‍🏫',
+    prompt: 'せんせい（　） おおきな こえ（　） あいさつしました。',
+    choices: ['に ／ で', 'を ／ が', 'へ ／ を', 'の ／ と'],
+    answer: 0,
+    explanation: 'あいてには「せんせい に」、ようすを あらわすときは「おおきな こえ で」だよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '🍙',
+    prompt: 'おべんとう（　） みんな（　） たべました。',
+    choices: ['を ／ で', 'が ／ に', 'は ／ へ', 'の ／ を'],
+    answer: 0,
+    explanation: '「おべんとう を」「みんな で」たべると おいしいね！'
+  },
+  {
+    type: 'particle',
+    emoji: '🌧️',
+    prompt: 'そら（　） くろい くも（　） でてきました。',
+    choices: ['に ／ が', 'を ／ で', 'へ ／ を', 'と ／ の'],
+    answer: 0,
+    explanation: '「そら に くろい くも が でてきました」が ただしい ことばの つながりだよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '🚲',
+    prompt: 'おとうさん（　） じてんしゃ（　） れんしゅうを しました。',
+    choices: ['と ／ の', 'を ／ に', 'へ ／ で', 'が ／ を'],
+    answer: 0,
+    explanation: '「おとうさん と」「じてんしゃ の」れんしゅう！とても じょうずに つなげたね。'
+  },
+  {
+    type: 'particle',
+    emoji: '🎂',
+    prompt: 'いもうと（　） プレゼント（　） あげました。',
+    choices: ['に ／ を', 'を ／ に', 'が ／ で', 'へ ／ の'],
+    answer: 0,
+    explanation: 'あげる あいてには「いもうと に」、あげる ものには「プレゼント を」を つかうよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '🐦',
+    prompt: 'きの えだ（　） ことり（　） とまっています。',
+    choices: ['に ／ が', 'を ／ で', 'へ ／ を', 'と ／ の'],
+    answer: 0,
+    explanation: 'とまっている ばしょは「きの えだ に」、とりは「ことり が」だね。'
+  },
+  {
+    type: 'particle',
+    emoji: '🧼',
+    prompt: 'そとから かえったら せっけん（　） て（　） あらいます。',
+    choices: ['で ／ を', 'を ／ に', 'に ／ で', 'が ／ へ'],
+    answer: 0,
+    explanation: 'つかう ものは「せっけん で」、あらう ところは「て を」だよ！'
+  },
+  {
+    type: 'particle',
+    emoji: '🚂',
+    prompt: 'でんしゃ（　） まど（　） うみが みえました。',
+    choices: ['の ／ から', 'を ／ に', 'へ ／ で', 'が ／ を'],
+    answer: 0,
+    explanation: '「でんしゃ の まど から」うみが みえたんだね！'
+  },
+  {
+    type: 'particle',
+    emoji: '🌻',
+    prompt: 'にわ（　） ひまわり（　） たねを まきました。',
+    choices: ['に ／ の', 'を ／ で', 'へ ／ が', 'と ／ を'],
+    answer: 0,
+    explanation: '「にわ に」「ひまわり の」たねを まいたんだね。おおきく そだつと いいね！'
+  },
+  {
+    type: 'particle',
+    emoji: '🐟',
+    prompt: 'かわ（　） おおきな さかな（　） およいでいます。',
+    choices: ['で ／ が', 'を ／ に', 'へ ／ を', 'の ／ と'],
+    answer: 0,
+    explanation: 'ばしょは「かわ で」、およいでいるのは「さかな が」だよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '✉️',
+    prompt: 'おばあちゃん（　） てがみ（　） かきました。',
+    choices: ['に ／ を', 'を ／ で', 'が ／ へ', 'の ／ と'],
+    answer: 0,
+    explanation: 'だす あいては「おばあちゃん に」、かく ものは「てがみ を」だね！'
+  },
+  {
+    type: 'particle',
+    emoji: '✂️',
+    prompt: 'はさみ（　） おりがみ（　） きりました。',
+    choices: ['で ／ を', 'を ／ に', 'に ／ が', 'と ／ へ'],
+    answer: 0,
+    explanation: '「はさみ で おりがみ を きりました」で、どうぐと きった ものが わかるよ。'
+  },
+  {
+    type: 'particle',
+    emoji: '🌙',
+    prompt: 'よぞら（　） きれいな おつきさま（　） でています。',
+    choices: ['に ／ が', 'を ／ で', 'へ ／ を', 'と ／ の'],
+    answer: 0,
+    explanation: '「よぞら に」「おつきさま が」でています。とても きれいな ぶんしょうだね。'
+  },
+  {
+    type: 'particle',
+    emoji: '🏃',
+    prompt: 'うんどうかいの かけっこ（　） いちばん（　） なりました。',
+    choices: ['で ／ に', 'を ／ が', 'へ ／ を', 'の ／ と'],
+    answer: 0,
+    explanation: '「かけっこ で いちばん に なりました」で ばっちり！'
+  },
+
+  // --- 2. 文の並び替え問題 (20問) ---
+  {
+    type: 'order',
+    emoji: '🛝',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['きのう', 'こうえんで', 'ともだちと', 'あそびました。'],
+    answerOrder: ['きのう', 'こうえんで', 'ともだちと', 'あそびました。'],
+    explanation: '「いつ（きのう）→ どこで（こうえんで）→ だれと（ともだちと）→ なにをした（あそびました）」の じゅんばんだよ！'
+  },
+  {
+    type: 'order',
+    emoji: '🐘',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['おおきな', 'ゾウが', 'みずを', 'のんでいます。'],
+    answerOrder: ['おおきな', 'ゾウが', 'みずを', 'のんでいます。'],
+    explanation: '「おおきな ゾウが みずを のんでいます。」が ただしい じゅんばんだね！'
+  },
+  {
+    type: 'order',
+    emoji: '🍓',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['わたしは', 'あまい', 'いちごが', 'だいすきです。'],
+    answerOrder: ['わたしは', 'あまい', 'いちごが', 'だいすきです。'],
+    explanation: '「わたしは あまい いちごが だいすきです。」と ならべると じょうずだね！'
+  },
+  {
+    type: 'order',
+    emoji: '🚌',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['あかい', 'バスが', 'みちを', 'はしっています。'],
+    answerOrder: ['あかい', 'バスが', 'みちを', 'はしっています。'],
+    explanation: '「あかい バスが みちを はしっています。」！いろを あらわす ことばは バスの まえに つくよ。'
+  },
+  {
+    type: 'order',
+    emoji: '📖',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['としょしつで', 'きょうりゅうの', 'ほんを', 'よみました。'],
+    answerOrder: ['としょしつで', 'きょうりゅうの', 'ほんを', 'よみました。'],
+    explanation: '「としょしつで きょうりゅうの ほんを よみました。」が せいかいだよ！'
+  },
+  {
+    type: 'order',
+    emoji: '🍙',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['おかあさんが', 'おいしい', 'おにぎりを', 'つくりました。'],
+    answerOrder: ['おかあさんが', 'おいしい', 'おにぎりを', 'つくりました。'],
+    explanation: '「だれが（おかあさんが）→ どんな（おいしい）→ なにを（おにぎりを）→ つくりました」だね！'
+  },
+  {
+    type: 'order',
+    emoji: '🦋',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['しろい', 'ちょうちょが', 'はなに', 'とまりました。'],
+    answerOrder: ['しろい', 'ちょうちょが', 'はなに', 'とまりました。'],
+    explanation: '「しろい ちょうちょが はなに とまりました。」と きれいに つながったね！'
+  },
+  {
+    type: 'order',
+    emoji: '⛄',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['ふゆに', 'なると', 'しろい', 'ゆきが ふります。'],
+    answerOrder: ['ふゆに', 'なると', 'しろい', 'ゆきが ふります。'],
+    explanation: '「ふゆに なると しろい ゆきが ふります。」が ただしい じゅんばんだよ。'
+  },
+  {
+    type: 'order',
+    emoji: '🎒',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['まいにち', 'げんきに', 'がっこうへ', 'いきます。'],
+    answerOrder: ['まいにち', 'げんきに', 'がっこうへ', 'いきます。'],
+    explanation: '「まいにち げんきに がっこうへ いきます。」とっても いい ぶんしょうだね！'
+  },
+  {
+    type: 'order',
+    emoji: '🐸',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['みどりの', 'カエルが', 'いけに', 'とびこみました。'],
+    answerOrder: ['みどりの', 'カエルが', 'いけに', 'とびこみました。'],
+    explanation: '「みどりの カエルが いけに とびこみました。」が せいかい！'
+  },
+  {
+    type: 'order',
+    emoji: '🌈',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['あめが', 'やんで', 'きれいな', 'にじが でました。'],
+    answerOrder: ['あめが', 'やんで', 'きれいな', 'にじが でました。'],
+    explanation: '「あめが やんで きれいな にじが でました。」じゅんばん ばっちり！'
+  },
+  {
+    type: 'order',
+    emoji: '🐶',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['ちいさな', 'こいぬが', 'しっぽを', 'ふっています。'],
+    answerOrder: ['ちいさな', 'こいぬが', 'しっぽを', 'ふっています。'],
+    explanation: '「ちいさな こいぬが しっぽを ふっています。」かわいい ようすが うかぶね！'
+  },
+  {
+    type: 'order',
+    emoji: '🍉',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['みんなで', 'つめたーい', 'スイカを', 'たべました。'],
+    answerOrder: ['みんなで', 'つめたーい', 'スイカを', 'たべました。'],
+    explanation: '「みんなで つめたーい スイカを たべました。」が ただしい じゅんばんだよ。'
+  },
+  {
+    type: 'order',
+    emoji: '🚀',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['おおきな', 'ロケットが', 'うちゅうへ', 'とんでいきます。'],
+    answerOrder: ['おおきな', 'ロケットが', 'うちゅうへ', 'とんでいきます。'],
+    explanation: '「おおきな ロケットが うちゅうへ とんでいきます。」大せいかい！'
+  },
+  {
+    type: 'order',
+    emoji: '🎨',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['クレヨンで', 'ティラノサウルスの', 'えを', 'かきました。'],
+    answerOrder: ['クレヨンで', 'ティラノサウルスの', 'えを', 'かきました。'],
+    explanation: '「クレヨンで ティラノサウルスの えを かきました。」じょうずに ならべられたね！'
+  },
+  {
+    type: 'order',
+    emoji: '🐇',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['うさぎは', 'ながい', 'みみを', 'もっています。'],
+    answerOrder: ['うさぎは', 'ながい', 'みみを', 'もっています。'],
+    explanation: '「うさぎは ながい みみを もっています。」が せいかいだよ！'
+  },
+  {
+    type: 'order',
+    emoji: '🛁',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['おふろに', 'はいって', 'からだが', 'ぽかぽかに なりました。'],
+    answerOrder: ['おふろに', 'はいって', 'からだが', 'ぽかぽかに なりました。'],
+    explanation: '「おふろに はいって からだが ぽかぽかに なりました。」ばっちり！'
+  },
+  {
+    type: 'order',
+    emoji: '🌻',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['きいろい', 'ひまわりが', 'おひさまの', 'ほうを むいています。'],
+    answerOrder: ['きいろい', 'ひまわりが', 'おひさまの', 'ほうを むいています。'],
+    explanation: '「きいろい ひまわりが おひさまの ほうを むいています。」が ただしい じゅんばんだよ。'
+  },
+  {
+    type: 'order',
+    emoji: '🍰',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['きょうは', 'ぼくの', 'たのしい', 'たんじょうびです。'],
+    answerOrder: ['きょうは', 'ぼくの', 'たのしい', 'たんじょうびです。'],
+    explanation: '「きょうは ぼくの たのしい たんじょうびです。」おめでとう！'
+  },
+  {
+    type: 'order',
+    emoji: '⭐',
+    prompt: 'ただしい じゅんばんに ならべて 文を つくろう！',
+    words: ['よるに', 'なると', 'たくさんの', 'ほしが ひかります。'],
+    answerOrder: ['よるに', 'なると', 'たくさんの', 'ほしが ひかります。'],
+    explanation: '「よるに なると たくさんの ほしが ひかります。」とても きれいだね！'
+  },
+
+  // --- 3. 主語・述語や言葉のつながり問題 (10問) ---
+  {
+    type: 'match',
+    emoji: '🦒',
+    prompt: '「キリンは ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['くびが ながいです。', 'うみを およぎます。', 'そらを とびます。', 'みずの なかで ねます。'],
+    answer: 0,
+    explanation: 'キリンは くびが とっても ながい どうぶつだね！'
+  },
+  {
+    type: 'match',
+    emoji: '🔔',
+    prompt: '「チャイムが ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['なりました。', 'さきました。', 'おちました。', 'たべました。'],
+    answer: 0,
+    explanation: 'チャイムや ベルの おとが でることは「なりました」と 言うよ！'
+  },
+  {
+    type: 'match',
+    emoji: '🌷',
+    prompt: '「チューリップの はなが ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['さきました。', 'なきました。', 'はしりました。', 'とびました。'],
+    answer: 0,
+    explanation: 'はなが ひらくことは「さきました」と 言うんだね！'
+  },
+  {
+    type: 'match',
+    emoji: '🌬️',
+    prompt: '「つよい かぜが ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['ふいています。', 'ふっています。', 'わいています。', 'さいています。'],
+    answer: 0,
+    explanation: 'あめは「ふる」、かぜは「ふく（ふいています）」を つかうよ！'
+  },
+  {
+    type: 'match',
+    emoji: '☔',
+    prompt: '「そらから あめが ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['ふってきました。', 'ふいてきました。', 'さいてきました。', 'ないてきました。'],
+    answer: 0,
+    explanation: 'あめや ゆきは そらから「ふってくる」と 言うよ！'
+  },
+  {
+    type: 'match',
+    emoji: '🐟',
+    prompt: '「＿＿＿が いけの なかを およいでいます。」の ＿＿＿に はいるのは？',
+    choices: ['きんぎょ', 'すずめ', 'うさぎ', 'とんぼ'],
+    answer: 0,
+    explanation: 'いけの なかを およぐのは「きんぎょ」だね！'
+  },
+  {
+    type: 'match',
+    emoji: '👟',
+    prompt: '「げんかんで くつを ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['はきます。', 'きます。', 'かぶります。', 'かけます。'],
+    answer: 0,
+    explanation: 'くつや ズボンは「はきます」、ぼうしは「かぶります」、ふくは「きます」だよ！'
+  },
+  {
+    type: 'match',
+    emoji: '🧢',
+    prompt: '「あたまに ぼうしを ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['かぶります。', 'はきます。', 'きます。', 'のります。'],
+    answer: 0,
+    explanation: 'ぼうしや ヘルメットは あたまに「かぶります」と 言うよ！'
+  },
+  {
+    type: 'match',
+    emoji: '👓',
+    prompt: '「めに めがねを ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['かけます。', 'はきます。', 'かぶります。', 'きます。'],
+    answer: 0,
+    explanation: 'めがねは「かけます」を つかうよ！おぼえておこうね。'
+  },
+  {
+    type: 'match',
+    emoji: '🦷',
+    prompt: '「ごはんの あとに はを ＿＿＿。」につづく ただしい ことばは どれ？',
+    choices: ['みがきます。', 'あらいます。', 'ふきます。', 'とかします。'],
+    answer: 0,
+    explanation: 'はブラシで はを きれいに することは「はを みがきます」と 言うよ！'
+  }
+];
+
+/**
+ * ============================================================================
+ * 5. アプリケーション状態管理 & LocalStorage 永続化
+ * ============================================================================
+ */
+const STORAGE_KEY = 'kotoba_hunter_extinct_dex_v1';
+
+let appState = {
+  unlockedIds: [],       // 獲得済み動物のID配列 (1〜200)
+  streak: 0,             // 現在の連続正解数 (0〜2, 3で0にリセット＆孵化)
+  totalCorrect: 0,       // 累計正解数
+  quizMode: 'all',       // 'all' | 'particle' | 'order' | 'match'
+  dexEraFilter: 'all'    // 'all' | 'paleozoic' | 'mesozoic' | 'cenozoic'
+};
+
+let currentQuestion = null;
+let usedQuestionIndices = new Set();
+let orderSelectedWords = []; // 並び替え問題でユーザーがタップした単語インデックス配列
+let isAnswered = false;
+let parentMathAnswer = 0;
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed.unlockedIds)) {
+        appState.unlockedIds = parsed.unlockedIds.filter(id => id >= 1 && id <= 200);
+      }
+      if (typeof parsed.streak === 'number') appState.streak = Math.min(2, Math.max(0, parsed.streak));
+      if (typeof parsed.totalCorrect === 'number') appState.totalCorrect = parsed.totalCorrect;
+    }
+  } catch (e) {
+    console.warn('保存データの読み込みに失敗しました:', e);
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      unlockedIds: appState.unlockedIds,
+      streak: appState.streak,
+      totalCorrect: appState.totalCorrect
+    }));
+  } catch (e) {
+    console.warn('データの保存に失敗しました:', e);
+  }
+}
+
+/**
+ * ============================================================================
+ * 6. 画面切り替え & 連続正解ゲージ更新
+ * ============================================================================
+ */
+function switchView(viewName) {
+  sfx.tap();
+  const quizView = document.getElementById('view-quiz');
+  const dexView = document.getElementById('view-dex');
+  const navQuiz = document.getElementById('nav-quiz');
+  const navDex = document.getElementById('nav-dex');
+
+  if (viewName === 'quiz') {
+    quizView.classList.remove('hidden');
+    dexView.classList.add('hidden');
+    navQuiz.className = 'btn-pop px-3 sm:px-4 py-2 rounded-2xl font-black text-sm sm:text-base bg-white text-orange-600 shadow-[0_4px_0_#c2410c] flex items-center gap-1';
+    navDex.className = 'btn-pop px-3 sm:px-4 py-2 rounded-2xl font-black text-sm sm:text-base bg-amber-600 text-white shadow-[0_4px_0_#92400e] flex items-center gap-1 relative';
+  } else {
+    quizView.classList.add('hidden');
+    dexView.classList.remove('hidden');
+    navDex.className = 'btn-pop px-3 sm:px-4 py-2 rounded-2xl font-black text-sm sm:text-base bg-white text-orange-600 shadow-[0_4px_0_#c2410c] flex items-center gap-1 relative';
+    navQuiz.className = 'btn-pop px-3 sm:px-4 py-2 rounded-2xl font-black text-sm sm:text-base bg-amber-600 text-white shadow-[0_4px_0_#92400e] flex items-center gap-1';
+    updateDexStats();
+    renderDexGrid();
+  }
+}
+
+function updateStreakUI() {
+  const s = appState.streak;
+  const remaining = 3 - s;
+  const eggBox = document.getElementById('egg-container');
+  const msgEl = document.getElementById('streak-message');
+  const step1 = document.getElementById('step-1');
+  const step2 = document.getElementById('step-2');
+  const step3 = document.getElementById('step-3');
+
+  document.getElementById('total-correct-count').textContent = appState.totalCorrect;
+  document.getElementById('header-dex-badge').textContent = `${appState.unlockedIds.length}/200`;
+
+  // ステップリセット
+  [step1, step2].forEach((el, idx) => {
+    if (s > idx) {
+      el.className = 'w-10 h-10 rounded-full bg-orange-500 border-2 border-orange-700 flex items-center justify-center font-black text-white text-lg shadow-sm scale-105 transition-all';
+      el.textContent = '★';
+    } else {
+      el.className = 'w-10 h-10 rounded-full bg-slate-200 border-2 border-slate-300 flex items-center justify-center font-black text-slate-400 text-lg transition-all';
+      el.textContent = idx + 1;
+    }
+  });
+
+  if (s === 0) {
+    eggBox.textContent = '🥚';
+    eggBox.classList.remove('animate-wobble');
+    msgEl.innerHTML = `あと <span class="text-2xl text-orange-600">3</span> もんで タマゴがかえるよ！`;
+    step3.className = 'w-12 h-12 rounded-full bg-amber-100 border-2 border-dashed border-amber-400 flex items-center justify-center font-black text-amber-500 text-xl transition-all';
+  } else if (s === 1) {
+    eggBox.textContent = '🥚';
+    eggBox.classList.add('animate-wobble');
+    msgEl.innerHTML = `いいぞ！あと <span class="text-2xl text-orange-600">2</span> もんで タマゴがかえるよ！`;
+    step3.className = 'w-12 h-12 rounded-full bg-amber-100 border-2 border-dashed border-amber-400 flex items-center justify-center font-black text-amber-500 text-xl transition-all';
+  } else if (s === 2) {
+    eggBox.textContent = '🐣';
+    eggBox.classList.add('animate-wobble');
+    msgEl.innerHTML = `リーチ！つぎ せいかいで <span class="text-xl text-rose-600">どうぶつゲット！</span>`;
+    step3.className = 'w-12 h-12 rounded-full bg-yellow-300 border-2 border-orange-500 flex items-center justify-center font-black text-orange-700 text-2xl animate-pulse';
+  }
+}
+
+/**
+ * ============================================================================
+ * 7. クイズ出題・判定ロジック
+ * ============================================================================
+ */
+function setQuizMode(mode) {
+  sfx.tap();
+  appState.quizMode = mode;
+  usedQuestionIndices.clear();
+
+  ['all', 'particle', 'order', 'match'].forEach(m => {
+    const btn = document.getElementById(`mode-${m}`);
+    if (m === mode) {
+      btn.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-orange-500 text-white shadow-sm';
+    } else {
+      btn.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-amber-100 text-amber-800 hover:bg-amber-200';
+    }
+  });
+
+  nextQuestion();
+}
+
+function nextQuestion() {
+  sfx.tap();
+  isAnswered = false;
+  orderSelectedWords = [];
+
+  // フィードバックを隠す
+  const feedbackBox = document.getElementById('feedback-box');
+  feedbackBox.classList.add('hidden');
+
+  // モードに合う問題プールを抽出
+  let poolIndices = QUESTIONS.map((q, i) => ({ q, i }))
+    .filter(item => appState.quizMode === 'all' || item.q.type === appState.quizMode)
+    .map(item => item.i);
+
+  // 未出題のものを優先
+  let available = poolIndices.filter(i => !usedQuestionIndices.has(i));
+  if (available.length === 0) {
+    usedQuestionIndices.clear();
+    available = poolIndices;
+  }
+
+  const chosenIndex = available[Math.floor(Math.random() * available.length)];
+  usedQuestionIndices.add(chosenIndex);
+  currentQuestion = { ...QUESTIONS[chosenIndex], index: chosenIndex };
+
+  renderQuestion();
+}
+
+function renderQuestion() {
+  const q = currentQuestion;
+  const badge = document.getElementById('question-type-badge');
+  const numLabel = document.getElementById('question-number-label');
+  const emojiEl = document.getElementById('question-emoji');
+  const promptEl = document.getElementById('question-prompt');
+  const choicesEl = document.getElementById('choices-container');
+  const orderArea = document.getElementById('order-answer-area');
+  const orderControls = document.getElementById('order-controls');
+
+  numLabel.textContent = `もんだい #${q.index + 1}`;
+  emojiEl.textContent = q.emoji;
+  choicesEl.innerHTML = '';
+
+  if (q.type === 'particle' || q.type === 'match') {
+    orderArea.classList.add('hidden');
+    orderControls.classList.add('hidden');
+    choicesEl.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mt-4 max-w-2xl w-full mx-auto';
+
+    if (q.type === 'particle') {
+      badge.textContent = '📝 （　）に はいる ただしい ことばは どれ？';
+      badge.className = 'inline-block bg-sky-100 text-sky-700 border-2 border-sky-300 px-3 py-1 rounded-full text-xs sm:text-sm font-black';
+    } else {
+      badge.textContent = '🔗 つながりの よい ぶんを つくろう！';
+      badge.className = 'inline-block bg-purple-100 text-purple-700 border-2 border-purple-300 px-3 py-1 rounded-full text-xs sm:text-sm font-black';
+    }
+
+    // （　）を目立たせる装飾
+    promptEl.innerHTML = q.prompt.replace(/（　）/g, '<span class="inline-block bg-amber-200 text-orange-700 px-3 py-0.5 mx-1 rounded-xl border-2 border-amber-400">（ ？ ）</span>');
+
+    // 選択肢をシャッフルして表示
+    const indexedChoices = q.choices.map((text, idx) => ({ text, isCorrect: idx === q.answer }));
+    shuffleArray(indexedChoices);
+
+    indexedChoices.forEach((choice, btnIdx) => {
+      const btn = document.createElement('button');
+      btn.className = 'btn-pop choice-btn w-full py-4 px-5 rounded-2xl bg-white hover:bg-sky-50 border-4 border-sky-300 text-slate-800 font-black text-xl sm:text-2xl shadow-[0_5px_0_#7dd3fc] transition-all flex items-center justify-center gap-2';
+      btn.innerHTML = `<span>${choice.text}</span>`;
+      btn.onclick = () => handleChoiceAnswer(choice.isCorrect, btn);
+      choicesEl.appendChild(btn);
+    });
+
+  } else if (q.type === 'order') {
+    badge.textContent = '🧩 ことばを ただしい じゅんばんに ならべよう！';
+    badge.className = 'inline-block bg-emerald-100 text-emerald-700 border-2 border-emerald-300 px-3 py-1 rounded-full text-xs sm:text-sm font-black';
+    promptEl.textContent = q.prompt;
+
+    orderArea.classList.remove('hidden');
+    orderControls.classList.remove('hidden');
+    choicesEl.className = 'flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-3 max-w-2xl w-full mx-auto';
+
+    // シャッフルされた単語リストを作成（元の順番と同じにならないように）
+    let shuffledWords = q.words.map((w, idx) => ({ word: w, origIdx: idx }));
+    do {
+      shuffleArray(shuffledWords);
+    } while (shuffledWords.every((item, i) => item.origIdx === i) && shuffledWords.length > 1);
+
+    currentQuestion.shuffledWords = shuffledWords;
+    renderOrderUI();
+  }
+}
+
+function renderOrderUI() {
+  const slotsEl = document.getElementById('order-slots');
+  const choicesEl = document.getElementById('choices-container');
+  const submitBtn = document.getElementById('btn-submit-order');
+
+  slotsEl.innerHTML = '';
+  choicesEl.innerHTML = '';
+
+  // スロット（選ばれた順）の描画
+  if (orderSelectedWords.length === 0) {
+    slotsEl.innerHTML = '<span class="text-amber-500/70 font-bold text-sm">ここに カードが ならぶよ</span>';
+  } else {
+    orderSelectedWords.forEach((sIdx, pos) => {
+      const item = currentQuestion.shuffledWords[sIdx];
+      const chip = document.createElement('button');
+      chip.disabled = isAnswered;
+      chip.className = 'btn-pop px-4 py-2.5 rounded-xl bg-amber-400 border-2 border-amber-600 text-slate-900 font-black text-lg sm:text-xl shadow-[0_3px_0_#d97706] flex items-center gap-1.5';
+      chip.innerHTML = `<span class="text-xs bg-white/80 text-amber-800 w-5 h-5 rounded-full flex items-center justify-center">${pos + 1}</span><span>${item.word}</span>`;
+      chip.onclick = () => {
+        if (isAnswered) return;
+        sfx.tap();
+        orderSelectedWords.splice(pos, 1);
+        renderOrderUI();
+      };
+      slotsEl.appendChild(chip);
+    });
+  }
+
+  // 下の選択カード群の描画
+  currentQuestion.shuffledWords.forEach((item, sIdx) => {
+    const isUsed = orderSelectedWords.includes(sIdx);
+    const btn = document.createElement('button');
+    btn.disabled = isUsed || isAnswered;
+    if (isUsed) {
+      btn.className = 'px-4 py-3 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 text-slate-300 font-black text-lg sm:text-xl cursor-default';
+    } else {
+      btn.className = 'btn-pop px-5 py-3 rounded-2xl bg-white hover:bg-emerald-50 border-4 border-emerald-300 text-slate-800 font-black text-lg sm:text-xl shadow-[0_4px_0_#6ee7b7]';
+    }
+    btn.textContent = item.word;
+    btn.onclick = () => {
+      if (isUsed || isAnswered) return;
+      sfx.tap();
+      orderSelectedWords.push(sIdx);
+      renderOrderUI();
+    };
+    choicesEl.appendChild(btn);
+  });
+
+  submitBtn.disabled = orderSelectedWords.length !== currentQuestion.shuffledWords.length || isAnswered;
+}
+
+function resetOrderSelection() {
+  if (isAnswered) return;
+  sfx.tap();
+  orderSelectedWords = [];
+  renderOrderUI();
+}
+
+function submitOrderAnswer() {
+  if (isAnswered) return;
+  const userSentence = orderSelectedWords.map(sIdx => currentQuestion.shuffledWords[sIdx].word).join('');
+  const correctSentence = currentQuestion.answerOrder.join('');
+  const isCorrect = userSentence === correctSentence;
+
+  document.getElementById('order-controls').classList.add('hidden');
+  processAnswerResult(isCorrect);
+}
+
+function handleChoiceAnswer(isCorrect, clickedBtn) {
+  if (isAnswered) return;
+  const allBtns = document.querySelectorAll('.choice-btn');
+  allBtns.forEach(b => b.disabled = true);
+
+  if (isCorrect) {
+    clickedBtn.className = 'w-full py-4 px-5 rounded-2xl bg-emerald-500 border-4 border-emerald-700 text-white font-black text-xl sm:text-2xl shadow-[0_4px_0_#047857] scale-105 transition-all';
+  } else {
+    clickedBtn.className = 'w-full py-4 px-5 rounded-2xl bg-rose-400 border-4 border-rose-600 text-white font-black text-xl sm:text-2xl shadow-[0_4px_0_#be123c] transition-all';
+  }
+
+  processAnswerResult(isCorrect);
+}
+
+function processAnswerResult(isCorrect) {
+  isAnswered = true;
+  const feedbackBox = document.getElementById('feedback-box');
+  const iconEl = document.getElementById('feedback-icon');
+  const titleEl = document.getElementById('feedback-title');
+  const expEl = document.getElementById('feedback-explanation');
+  const nextBtn = document.getElementById('btn-next-question');
+
+  feedbackBox.classList.remove('hidden');
+
+  if (isCorrect) {
+    sfx.correct();
+    appState.totalCorrect += 1;
+    appState.streak += 1;
+
+    feedbackBox.className = 'mt-5 rounded-2xl p-4 sm:p-5 border-4 border-emerald-400 bg-emerald-50 animate-pop-in';
+    iconEl.textContent = '⭕';
+    titleEl.textContent = appState.streak === 3 ? 'やったー！３もん れんぞく せいかい！' : 'だいせいかい！すごいね！';
+    titleEl.className = 'text-xl sm:text-2xl font-black text-emerald-700';
+    expEl.textContent = currentQuestion.explanation;
+
+    if (appState.streak >= 3) {
+      // 3問連続正解達成！タマゴ孵化モーダルへ
+      appState.streak = 0;
+      saveState();
+      updateStreakUI();
+      nextBtn.textContent = '🐣 タマゴを かえす！';
+      nextBtn.onclick = () => triggerAnimalHatch();
+      setTimeout(() => {
+        triggerAnimalHatch();
+      }, 900);
+    } else {
+      saveState();
+      updateStreakUI();
+      nextBtn.textContent = 'つぎへ すすむ ▶';
+      nextBtn.onclick = () => nextQuestion();
+    }
+  } else {
+    sfx.wrong();
+    appState.streak = 0;
+    saveState();
+    updateStreakUI();
+
+    feedbackBox.className = 'mt-5 rounded-2xl p-4 sm:p-5 border-4 border-amber-400 bg-amber-50 animate-pop-in';
+    iconEl.textContent = '💡';
+    titleEl.textContent = 'おしい！つぎは できるよ！';
+    titleEl.className = 'text-xl sm:text-2xl font-black text-amber-800';
+    expEl.textContent = currentQuestion.explanation;
+    nextBtn.textContent = 'もういちど チャレンジ ▶';
+    nextBtn.onclick = () => nextQuestion();
+  }
+}
+
+/**
+ * ============================================================================
+ * 8. 3問連続正解・絶滅動物孵化ガチャ＆モーダル表示
+ * ============================================================================
+ */
+function triggerAnimalHatch() {
+  sfx.fanfare();
+  fireConfetti(90);
+
+  // 未獲得の動物から優先的に1匹抽選（全200種コンプリート済みの場合はランダム）
+  const lockedAnimals = ANIMALS.filter(a => !appState.unlockedIds.includes(a.id));
+  let wonAnimal;
+  let isNew = true;
+
+  if (lockedAnimals.length > 0) {
+    wonAnimal = lockedAnimals[Math.floor(Math.random() * lockedAnimals.length)];
+    appState.unlockedIds.push(wonAnimal.id);
+    appState.unlockedIds.sort((a, b) => a - b);
+  } else {
+    wonAnimal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
+    isNew = false;
+  }
+
+  saveState();
+  updateStreakUI();
+
+  // モーダルにデータをセット
+  const eraLabels = {
+    paleozoic: { text: '🐚 古生代（こせいだい）', cls: 'bg-purple-100 text-purple-800 border border-purple-300' },
+    mesozoic:  { text: '🦖 中生代（ちゅうせいだい）', cls: 'bg-emerald-100 text-emerald-800 border border-emerald-300' },
+    cenozoic:  { text: '🦣 新生代（しんせいだい）', cls: 'bg-amber-100 text-amber-800 border border-amber-300' }
+  };
+
+  document.getElementById('hatch-header-title').textContent = isNew
+    ? 'あたらしい どうぶつを ゲット！'
+    : 'ずかんコンプリート！なかまが あそびにきたよ！';
+
+  document.getElementById('hatch-art-box').innerHTML = buildAnimalVisual(wonAnimal, false);
+  document.getElementById('hatch-no').textContent = wonAnimal.noStr;
+
+  const eraEl = document.getElementById('hatch-era');
+  eraEl.textContent = eraLabels[wonAnimal.era].text;
+  eraEl.className = `text-xs font-black px-2.5 py-0.5 rounded-full ${eraLabels[wonAnimal.era].cls}`;
+
+  document.getElementById('hatch-name').textContent = wonAnimal.name;
+  document.getElementById('hatch-meta').textContent = `ぶんるい：${wonAnimal.group} ／ おおきさ：${wonAnimal.size}`;
+  document.getElementById('hatch-desc').textContent = wonAnimal.desc;
+
+  document.getElementById('hatch-modal').classList.remove('hidden');
+}
+
+function closeHatchModal(goToDex) {
+  sfx.tap();
+  document.getElementById('hatch-modal').classList.add('hidden');
+  if (goToDex) {
+    switchView('dex');
+  } else {
+    nextQuestion();
+  }
+}
+
+/**
+ * ============================================================================
+ * 9. 絶滅動物図鑑（200種）レンダリング＆詳細モーダル
+ * ============================================================================
+ */
+function updateDexStats() {
+  const totalUnlocked = appState.unlockedIds.length;
+  document.getElementById('dex-count-text').textContent = totalUnlocked;
+  document.getElementById('header-dex-badge').textContent = `${totalUnlocked}/200`;
+
+  const pct = Math.round((totalUnlocked / ANIMALS.length) * 100);
+  document.getElementById('dex-progress-bar').style.width = `${pct}%`;
+
+  const counts = { paleozoic: 0, mesozoic: 0, cenozoic: 0 };
+  const totals = { paleozoic: 0, mesozoic: 0, cenozoic: 0 };
+
+  ANIMALS.forEach(a => {
+    totals[a.era]++;
+    if (appState.unlockedIds.includes(a.id)) {
+      counts[a.era]++;
+    }
+  });
+
+  document.getElementById('era-count-paleozoic').textContent = `${counts.paleozoic} / ${totals.paleozoic}`;
+  document.getElementById('era-count-mesozoic').textContent = `${counts.mesozoic} / ${totals.mesozoic}`;
+  document.getElementById('era-count-cenozoic').textContent = `${counts.cenozoic} / ${totals.cenozoic}`;
+}
+
+function setDexEraFilter(era) {
+  sfx.tap();
+  appState.dexEraFilter = era;
+
+  const tabs = {
+    all:       { active: 'bg-slate-800 text-white',   inactive: 'bg-slate-100 text-slate-700' },
+    paleozoic: { active: 'bg-purple-600 text-white',  inactive: 'bg-purple-100 text-purple-800' },
+    mesozoic:  { active: 'bg-emerald-600 text-white', inactive: 'bg-emerald-100 text-emerald-800' },
+    cenozoic:  { active: 'bg-amber-600 text-white',   inactive: 'bg-amber-100 text-amber-800' }
+  };
+
+  Object.keys(tabs).forEach(key => {
+    const el = document.getElementById(`tab-era-${key}`);
+    el.className = `px-3 py-1.5 rounded-xl text-xs sm:text-sm font-black transition-all ${key === era ? tabs[key].active : tabs[key].inactive}`;
+  });
+
+  renderDexGrid();
+}
+
+function renderDexGrid() {
+  const grid = document.getElementById('dex-grid');
+  const statusFilter = document.getElementById('dex-status-filter').value;
+  const searchQuery = document.getElementById('dex-search-input').value.trim();
+
+  const filtered = ANIMALS.filter(a => {
+    const isUnlocked = appState.unlockedIds.includes(a.id);
+    if (appState.dexEraFilter !== 'all' && a.era !== appState.dexEraFilter) return false;
+    if (statusFilter === 'unlocked' && !isUnlocked) return false;
+    if (statusFilter === 'locked' && isUnlocked) return false;
+    if (searchQuery) {
+      // 未獲得は名前検索に引っかからないようにする（ネタバレ防止）
+      if (!isUnlocked) return false;
+      if (!a.name.includes(searchQuery) && !a.group.includes(searchQuery)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full bg-white/80 rounded-2xl p-8 text-center border-2 border-dashed border-slate-300">
+        <div class="text-4xl mb-2">🔍</div>
+        <p class="font-black text-slate-600">みつかりませんでした。もんだいを といて どうぶつを あつめよう！</p>
+      </div>
+    `;
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  const eraBorderColors = {
+    paleozoic: 'border-purple-300 hover:border-purple-500',
+    mesozoic:  'border-emerald-300 hover:border-emerald-500',
+    cenozoic:  'border-amber-300 hover:border-amber-500'
+  };
+
+  filtered.forEach(animal => {
+    const isUnlocked = appState.unlockedIds.includes(animal.id);
+    const card = document.createElement('button');
+
+    if (isUnlocked) {
+      card.className = `btn-pop bg-white rounded-2xl p-2 border-3 ${eraBorderColors[animal.era]} shadow-sm flex flex-col items-center text-center transition-all`;
+      card.onclick = () => openDetailModal(animal);
+      card.innerHTML = `
+        <div class="w-full flex items-center justify-between text-[10px] font-black text-slate-400 px-1 mb-1">
+          <span>${animal.noStr}</span>
+          <span>✨</span>
+        </div>
+        <div class="w-full aspect-square mb-1.5">
+          ${buildAnimalVisual(animal, false)}
+        </div>
+        <div class="text-xs sm:text-sm font-black text-slate-800 leading-tight line-clamp-2 min-h-[2.2em] flex items-center justify-center">
+          ${animal.name}
+        </div>
+      `;
+    } else {
+      card.className = 'bg-slate-100/90 rounded-2xl p-2 border-2 border-slate-200 flex flex-col items-center text-center cursor-default opacity-80';
+      card.innerHTML = `
+        <div class="w-full flex items-center justify-between text-[10px] font-bold text-slate-400 px-1 mb-1">
+          <span>${animal.noStr}</span>
+          <span>🔒</span>
+        </div>
+        <div class="w-full aspect-square mb-1.5">
+          ${buildAnimalVisual(animal, true)}
+        </div>
+        <div class="text-xs font-black text-slate-400 leading-tight min-h-[2.2em] flex items-center justify-center">
+          ？？？
+        </div>
+      `;
+    }
+    fragment.appendChild(card);
+  });
+
+  grid.innerHTML = '';
+  grid.appendChild(fragment);
+}
+
+function openDetailModal(animal) {
+  sfx.tap();
+  const eraLabels = {
+    paleozoic: { text: '🐚 古生代（こせいだい）', cls: 'bg-purple-100 text-purple-800 border border-purple-300' },
+    mesozoic:  { text: '🦖 中生代（ちゅうせいだい）', cls: 'bg-emerald-100 text-emerald-800 border border-emerald-300' },
+    cenozoic:  { text: '🦣 新生代（しんせいだい）', cls: 'bg-amber-100 text-amber-800 border border-amber-300' }
+  };
+
+  document.getElementById('detail-no').textContent = animal.noStr;
+  const eraEl = document.getElementById('detail-era');
+  eraEl.textContent = eraLabels[animal.era].text;
+  eraEl.className = `text-xs font-black px-3 py-1 rounded-full ${eraLabels[animal.era].cls}`;
+
+  document.getElementById('detail-art-box').innerHTML = buildAnimalVisual(animal, false);
+  document.getElementById('detail-name').textContent = animal.name;
+  document.getElementById('detail-meta').textContent = `ぶんるい：${animal.group} ／ おおきさ：${animal.size}`;
+  document.getElementById('detail-desc').textContent = animal.desc;
+
+  document.getElementById('detail-modal').classList.remove('hidden');
+}
+
+function closeDetailModal() {
+  sfx.tap();
+  document.getElementById('detail-modal').classList.add('hidden');
+}
+
+/**
+ * ============================================================================
+ * 10. 保護者向けデータリセット機能（計算ロック付き）
+ * ============================================================================
+ */
+function openParentModal() {
+  const a = Math.floor(Math.random() * 20) + 12;
+  const b = Math.floor(Math.random() * 20) + 11;
+  parentMathAnswer = a + b;
+  document.getElementById('parent-math-q').textContent = `${a} + ${b} = ?`;
+  document.getElementById('parent-math-input').value = '';
+  document.getElementById('parent-msg').classList.add('hidden');
+  document.getElementById('parent-modal').classList.remove('hidden');
+}
+
+function closeParentModal() {
+  document.getElementById('parent-modal').classList.add('hidden');
+}
+
+function confirmResetData() {
+  const val = parseInt(document.getElementById('parent-math-input').value, 10);
+  const msgEl = document.getElementById('parent-msg');
+  if (val !== parentMathAnswer) {
+    msgEl.textContent = 'けいさんの こたえが ちがいます。';
+    msgEl.classList.remove('hidden');
+    return;
+  }
+
+  localStorage.removeItem(STORAGE_KEY);
+  appState.unlockedIds = [];
+  appState.streak = 0;
+  appState.totalCorrect = 0;
+  saveState();
+  updateStreakUI();
+  updateDexStats();
+  renderDexGrid();
+  closeParentModal();
+  switchView('quiz');
+  nextQuestion();
+}
+
+/**
+ * ユーティリティ：配列シャッフル
+ */
+function shuffleArray(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+
+/**
+ * アプリ起動初期化
+ */
+window.onload = function () {
+  loadState();
+  updateStreakUI();
+  updateDexStats();
+  nextQuestion();
+};
+</script>
+</body>
+</html>
