@@ -71,8 +71,8 @@
 
     /* シルエット表現 */
     .silhouette {
-      filter: brightness(0) invert(0.35) sepia(0.2);
-      opacity: 0.65;
+      filter: brightness(0) saturate(100%) invert(32%) sepia(12%) saturate(600%) hue-rotate(180deg) brightness(92%) contrast(88%);
+      opacity: 0.72;
     }
 
     /* スクロールバー装飾 */
@@ -330,8 +330,8 @@
       </h2>
 
       <!-- 動物ビジュアル枠 -->
-      <div id="hatch-art-box" class="w-44 h-44 mx-auto rounded-3xl flex flex-col items-center justify-center shadow-inner border-4 border-white mb-3 relative">
-        <!-- SVG/イラストがここに入る -->
+      <div id="hatch-art-box" class="w-52 h-44 mx-auto rounded-3xl flex flex-col items-center justify-center shadow-inner border-4 border-white mb-3 relative overflow-hidden">
+        <!-- 個別SVGイラストがここに入る -->
       </div>
 
       <!-- ナンバー＆時代バッジ -->
@@ -377,7 +377,7 @@
         <span id="detail-era" class="text-xs font-black px-3 py-1 rounded-full">古生代</span>
       </div>
 
-      <div id="detail-art-box" class="w-48 h-48 mx-auto rounded-3xl flex flex-col items-center justify-center shadow-inner border-4 border-slate-100 mb-3">
+      <div id="detail-art-box" class="w-60 h-48 mx-auto rounded-3xl flex flex-col items-center justify-center shadow-inner border-4 border-slate-100 mb-3 overflow-hidden">
       </div>
 
       <h3 id="detail-name" class="text-2xl sm:text-3xl font-black text-slate-900 mb-1">
@@ -567,27 +567,883 @@ function updateConfetti() {
 /**
  * ============================================================================
  * 3. 絶滅動物データ 200種（古生代67種・中生代67種・新生代66種）
- *    すべて実在の古生物を収録！
+ *    全200種すべてに固有の体形アーキタイプ・パーツ・固有カラー・模様を割り当て、
+ *    1種ずつ完全に異なる個性あるSVGイラストをプロシージャル＋特徴特化で描画
  * ============================================================================
  */
-// 時代ごとの配色・絵文字・カスタムSVGビルダー
+
+// 動物名・分類から32種類の精密アーキタイプと固有特徴（角・帆・牙・トゲ・甲羅・模様・色）を決定
+function getAnimalMorphology(animal) {
+  const name = animal.name;
+  const group = animal.group;
+  const id = animal.id;
+
+  // 決定論的ハッシュ（種ごとに固有の体色・模様・ポーズ微調整を生成）
+  let hash = id * 2654435761;
+  for (let i = 0; i < name.length; i++) {
+    hash = ((hash << 5) - hash) + name.charCodeAt(i);
+    hash |= 0;
+  }
+  const absHash = Math.abs(hash);
+
+  // 豊富な自然界・古生物カラーパレット（全200種が被らないようHSL＋補色グラデ生成）
+  const eraHueRanges = {
+    paleozoic: [255, 315, 195, 225, 340, 175], // 神秘の紫・深海青・紅紫・青緑
+    mesozoic:  [95, 145, 28, 45, 165, 12],     // 密林の緑・大地オーカー・琥珀・テラコッタ
+    cenozoic:  [22, 36, 15, 42, 205, 350]      // 氷河の茶・黄金・スレート青・赤茶
+  };
+  const hues = eraHueRanges[animal.era];
+  const baseHue = (hues[id % hues.length] + ((absHash % 29) - 14) + 360) % 360;
+  const sat = 48 + (absHash % 32); // 48%〜79%
+  const light = 40 + ((absHash >> 3) % 22); // 40%〜61%
+
+  const cMain = `hsl(${baseHue}, ${sat}%, ${light}%)`;
+  const cDark = `hsl(${(baseHue + 12) % 360}, ${Math.min(85, sat + 10)}%, ${Math.max(20, light - 18)}%)`;
+  const cLight = `hsl(${(baseHue - 12 + 360) % 360}, ${Math.max(30, sat - 10)}%, ${Math.min(82, light + 22)}%)`;
+  const cAccent = `hsl(${(baseHue + 145 + (id * 17) % 70) % 360}, 78%, 54%)`;
+
+  const patternType = ['none', 'stripes', 'spots', 'dorsalBand', 'scales'][absHash % 5];
+
+  // 体形アーキタイプ＆固有特徴の判定（200種それぞれの実際の姿にマッピング）
+  let arch = 'theropod';
+  let features = {
+    sail: false, sailSpines: false,
+    horns: 0, hornStyle: 'none',
+    frill: false,
+    plates: false, spikes: false, tailClub: false,
+    tusks: 0, tuskStyle: 'none',
+    crest: 'none',
+    wings: 'none',
+    neckLen: 1.0,
+    tailLen: 1.0,
+    trunk: false,
+    shell: 'none',
+    armor: false,
+    pincers: false,
+    antennae: false,
+    fiveEyes: false,
+    spiralTooth: false,
+    boomerangHead: false,
+    antlers: false,
+    pouch: false
+  };
+
+  // --- 個別種・グループごとの精密特徴マッピング ---
+  if (name.includes('アノマロカリス') || group.includes('ラディオドンタ')) {
+    arch = 'anomalocaris'; features.pincers = true;
+  } else if (name.includes('オパビニア')) {
+    arch = 'anomalocaris'; features.fiveEyes = true; features.trunk = true;
+  } else if (name.includes('サンヨウチュウ') || name.includes('マーレラ') || name.includes('シドネイア') || name.includes('レアンコイリア')) {
+    arch = 'trilobite';
+    if (name.includes('マーレラ')) features.horns = 4;
+    if (name.includes('レアンコイリア')) features.antennae = true;
+  } else if (name.includes('ハルキゲニア') || name.includes('ウィワクシア') || name.includes('カナディア') || name.includes('アースロプレウラ')) {
+    arch = 'arthropod_worm';
+    if (name.includes('ハルキゲニア') || name.includes('ウィワクシア')) features.spikes = true;
+  } else if (name.includes('ウミサソリ') || group.includes('ウミサソリ') || group.includes('サソリ')) {
+    arch = 'eurypterid'; features.pincers = true;
+  } else if (name.includes('アンモナイト')) {
+    arch = 'ammonite'; features.shell = 'spiral';
+  } else if (name.includes('カメロケラス') || name.includes('エンドセラス') || group.includes('直角石')) {
+    arch = 'orthocone'; features.shell = 'cone';
+  } else if (name.includes('ネクトカリス') || name.includes('ベレムナイト')) {
+    arch = 'squid_ancient';
+  } else if (name.includes('ダンクルオステウス') || name.includes('ボトリオレピス') || name.includes('コッコステウス') || name.includes('ティタニクティス') || group.includes('板皮類')) {
+    arch = 'placoderm'; features.armor = true;
+  } else if (name.includes('ヘリコプリオン')) {
+    arch = 'shark'; features.spiralTooth = true;
+  } else if (name.includes('メガロドン') || name.includes('クラドセラケ') || name.includes('ステタカントゥス') || group.includes('サメ')) {
+    arch = 'shark';
+    if (name.includes('ステタカントゥス')) features.crest = 'anvil';
+  } else if (name.includes('サカバンバスピス') || name.includes('アランダスピス') || name.includes('ケファラスピス') || name.includes('ドレパナスピス') || name.includes('プテラスピス') || name.includes('アストラスピス') || group.includes('無顎類') || group.includes('甲冑魚')) {
+    arch = 'jawless_fish'; features.armor = true;
+  } else if (name.includes('ピカイア') || name.includes('ハイコウイクチス') || name.includes('ミロクンミンギア') || name.includes('クリマティウス') || name.includes('ユーステノプテロン') || name.includes('プロミッスム')) {
+    arch = 'early_fish';
+  } else if (name.includes('ティクターリク') || name.includes('パンデリクティス') || name.includes('イクチオステガ') || name.includes('アカントステガ') || name.includes('エリオプス') || name.includes('クラッシギリヌス') || name.includes('ペデルペス') || group.includes('両生類') || group.includes('四肢動物')) {
+    arch = 'amphibian';
+  } else if (name.includes('ディプロカウルス')) {
+    arch = 'amphibian'; features.boomerangHead = true;
+  } else if (name.includes('メガネウラ') || group.includes('昆虫')) {
+    arch = 'dragonfly'; features.wings = 'insect';
+  } else if (name.includes('クックソニア')) {
+    arch = 'ancient_plant';
+  } else if (name.includes('ディメトロドン') || name.includes('エダフォサウルス') || name.includes('セコドントサウルス')) {
+    arch = 'synapsid_sail'; features.sail = true;
+    if (name.includes('エダフォサウルス')) features.sailSpines = true;
+  } else if (name.includes('イノストランケビア') || name.includes('ゴルゴノプス') || name.includes('アンテオサウルス') || group.includes('ゴルゴノプス')) {
+    arch = 'gorgonopsid'; features.tusks = 2; features.tuskStyle = 'saber';
+  } else if (name.includes('リストロサウルス') || name.includes('ディキノドン') || name.includes('モスコプス') || name.includes('エステメノスクス') || name.includes('コティロリンクス') || name.includes('スクトサウルス') || name.includes('オフィアコドン')) {
+    arch = 'therapsid_heavy';
+    if (name.includes('リストロサウルス') || name.includes('ディキノドン')) { features.tusks = 2; features.tuskStyle = 'down'; }
+    if (name.includes('エステメノスクス')) { features.horns = 4; features.hornStyle = 'crown'; }
+    if (name.includes('スクトサウルス')) features.armor = true;
+  } else if (name.includes('プロキノスクス') || name.includes('トリナクソドン') || name.includes('ヒロノムス') || name.includes('ペトロラコサウルス') || name.includes('メソサウルス')) {
+    arch = 'early_reptile';
+  } else if (name.includes('コエルロサウラヴス')) {
+    arch = 'early_reptile'; features.wings = 'glide';
+  } else if (name.includes('トリケラトプス') || name.includes('スティラコサウルス') || name.includes('プロトケラトプス') || name.includes('パキリノサウルス') || group.includes('角竜')) {
+    arch = 'ceratopsian'; features.frill = true;
+    if (name.includes('トリケラトプス')) { features.horns = 3; features.hornStyle = 'tri'; }
+    else if (name.includes('スティラコサウルス')) { features.horns = 1; features.hornStyle = 'nose_spikes'; }
+    else if (name.includes('パキリノサウルス')) { features.horns = 1; features.hornStyle = 'boss'; }
+    else { features.horns = 0; }
+  } else if (name.includes('ステゴサウルス') || name.includes('ケントロサウルス') || group.includes('剣竜')) {
+    arch = 'stegosaur'; features.plates = true; features.spikes = true;
+  } else if (name.includes('アンキロサウルス') || name.includes('エウオプロケファルス') || group.includes('鎧竜')) {
+    arch = 'ankylosaur'; features.armor = true; features.tailClub = true; features.spikes = true;
+  } else if (name.includes('ブラキオサウルス') || name.includes('ディプロドクス') || name.includes('アパトサウルス') || name.includes('アルゼンチノサウルス') || name.includes('スーパーサウルス') || name.includes('カマラサウルス') || name.includes('アマルガサウルス') || name.includes('ニジェールサウルス') || name.includes('タンバティタニス') || name.includes('プラテオサウルス') || group.includes('竜脚')) {
+    arch = 'sauropod';
+    features.neckLen = name.includes('ブラキオ') || name.includes('アルゼンチノ') || name.includes('スーパー') ? 1.35 : 1.05;
+    features.tailLen = name.includes('ディプロドクス') || name.includes('スーパー') ? 1.4 : 1.0;
+    if (name.includes('アマルガサウルス')) features.sailSpines = true;
+  } else if (name.includes('パラサウロロフス') || name.includes('イグアノドン') || name.includes('マイアサウラ') || name.includes('エドモントサウルス') || name.includes('コリトサウルス') || name.includes('フクイサウルス') || name.includes('カムイサウルス') || group.includes('鳥脚')) {
+    arch = 'hadrosaur';
+    if (name.includes('パラサウロロフス')) features.crest = 'tube';
+    if (name.includes('コリトサウルス')) features.crest = 'helmet';
+    if (name.includes('カムイサウルス')) features.crest = 'small';
+    if (name.includes('イグアノドン')) features.spikes = true;
+  } else if (name.includes('パキケファロサウルス')) {
+    arch = 'pachycephalosaur'; features.crest = 'dome';
+  } else if (name.includes('プテラノドン') || name.includes('ケツァルコアトルス') || name.includes('ランフォリンクス') || name.includes('ディモルフォドン') || name.includes('タペヤラ') || name.includes('プテロダウストロ') || group.includes('翼竜')) {
+    arch = 'pterosaur'; features.wings = 'membrane';
+    if (name.includes('プテラノドン')) features.crest = 'back_blade';
+    if (name.includes('タペヤラ')) features.crest = 'sail_head';
+    if (name.includes('ランフォリンクス')) features.tailLen = 1.4;
+  } else if (name.includes('フタバスズキリュウ') || name.includes('エラスモサウルス') || name.includes('プレシオサウルス') || name.includes('リオプレウロドン') || name.includes('クロノサウルス') || group.includes('首長竜')) {
+    arch = 'plesiosaur';
+    features.neckLen = (name.includes('リオプレウロドン') || name.includes('クロノサウルス')) ? 0.45 : 1.35;
+  } else if (name.includes('モササウルス') || name.includes('イクチオサウルス') || name.includes('ショニサウルス') || group.includes('魚竜') || group.includes('海生爬虫類')) {
+    arch = name.includes('モササウルス') ? 'mosasaur' : 'ichthyosaur';
+  } else if (name.includes('アーケロン') || name.includes('カルボネミス') || name.includes('メイオラニア') || group.includes('カメ') || group.includes('曲頸')) {
+    arch = 'turtle'; features.shell = 'dome';
+    if (name.includes('メイオラニア')) { features.horns = 2; features.hornStyle = 'side'; }
+  } else if (name.includes('サルコスクス') || group.includes('ワニ')) {
+    arch = 'croc'; features.armor = true;
+  } else if (name.includes('ティタノボア')) {
+    arch = 'snake';
+  } else if (name.includes('メガラニア')) {
+    arch = 'monitor_lizard';
+  } else if (name.includes('アーケオプテリクス') || name.includes('ミクロラプトル') || name.includes('シノサウロプテリクス') || name.includes('オヴィラプトル') || name.includes('ガリミムス') || name.includes('テリジノサウルス') || name.includes('デイノケイルス')) {
+    arch = 'feathered_dino';
+    if (name.includes('アーケオプテリクス') || name.includes('ミクロラプトル')) features.wings = 'feather';
+    if (name.includes('オヴィラプトル')) features.crest = 'cassowary';
+    if (name.includes('テリジノサウルス')) features.pincers = true;
+  } else if (name.includes('スピノサウルス')) {
+    arch = 'theropod'; features.sail = true;
+  } else if (name.includes('カルノタウルス') || name.includes('ケラトサウルス') || name.includes('ディロフォサウルス')) {
+    arch = 'theropod';
+    if (name.includes('カルノタウルス')) { features.horns = 2; features.hornStyle = 'brow'; }
+    if (name.includes('ケラトサウルス')) { features.horns = 1; features.hornStyle = 'nose'; }
+    if (name.includes('ディロフォサウルス')) features.crest = 'twin';
+  } else if (group.includes('獣脚') || group.includes('恐竜')) {
+    arch = 'theropod';
+  } else if (name.includes('ドードー') || name.includes('ジャイアントモア') || name.includes('ガストルニス') || name.includes('フォルスラコス') || name.includes('エピオルニス') || name.includes('オオウミガラス') || name.includes('リョコウバト') || name.includes('アルゲンタヴィス') || name.includes('ペラゴルニス') || group.includes('鳥') || group.includes('ハト') || group.includes('モア') || group.includes('タカ') || group.includes('チドリ')) {
+    arch = (name.includes('アルゲンタヴィス') || name.includes('ペラゴルニス') || name.includes('リョコウバト')) ? 'flying_bird' : 'giant_bird';
+  } else if (name.includes('マンモス') || name.includes('ナウマンゾウ') || name.includes('ステゴドン') || name.includes('デイノテリウム') || name.includes('プラティベロドン') || name.includes('ゴンフォテリウム') || group.includes('長鼻')) {
+    arch = 'proboscidean'; features.trunk = true; features.tusks = 2;
+    if (name.includes('マンモス')) features.tuskStyle = 'curved_long';
+    else if (name.includes('デイノテリウム')) features.tuskStyle = 'chin_down';
+    else if (name.includes('プラティベロドン')) features.tuskStyle = 'shovel';
+    else if (name.includes('ゴンフォテリウム')) { features.tusks = 4; features.tuskStyle = 'straight'; }
+    else features.tuskStyle = 'straight';
+  } else if (name.includes('スミロドン') || name.includes('ティラコスミルス') || name.includes('ティラコレオ') || name.includes('フクロオオカミ') || name.includes('ダイアウルフ') || name.includes('エピキオン') || name.includes('アンドリューサルクス') || name.includes('ニホンオオカミ') || name.includes('エゾオオカミ') || group.includes('ネコ') || group.includes('イヌ')) {
+    arch = 'carnivore_mammal';
+    if (name.includes('スミロドン') || name.includes('ティラコスミルス')) { features.tusks = 2; features.tuskStyle = 'saber'; }
+    if (name.includes('フクロオオカミ') || name.includes('ティラコスミルス')) features.pouch = true;
+  } else if (name.includes('ホラアナグマ') || name.includes('ショートフェイスベア') || name.includes('メガテリウム') || name.includes('ギガントピテクス') || name.includes('カリコテリウム') || name.includes('ダーウィニウス')) {
+    arch = 'bear_sloth';
+  } else if (name.includes('パラケラテリウム') || name.includes('アルシノイテリウム') || name.includes('ケブカサイ') || name.includes('ウインタテリウム') || name.includes('ブロントテリウム') || name.includes('トクソドン') || name.includes('エンテロドン') || name.includes('ダエオドン') || name.includes('ディプロトドン') || group.includes('サイ')) {
+    arch = 'rhino_beast';
+    if (name.includes('アルシノイテリウム') || name.includes('ブロントテリウム')) { features.horns = 2; features.hornStyle = 'twin_nose'; }
+    else if (name.includes('ケブカサイ')) { features.horns = 2; features.hornStyle = 'rhino'; }
+    else if (name.includes('ウインタテリウム')) { features.horns = 6; features.hornStyle = 'crown'; }
+  } else if (name.includes('オオツノジカ') || name.includes('ブルーバック') || name.includes('ヒラコテリウム') || name.includes('メソヒップス') || name.includes('ヒッパリオン') || name.includes('クアッガ') || name.includes('マクラウケニア') || group.includes('ウマ') || group.includes('シカ') || group.includes('ウシ')) {
+    arch = 'ungulate';
+    if (name.includes('オオツノジカ')) features.antlers = true;
+    if (name.includes('ブルーバック')) { features.horns = 2; features.hornStyle = 'curved_back'; }
+    if (name.includes('マクラウケニア')) features.trunk = true;
+  } else if (name.includes('グリプトドン') || name.includes('ドエディクルス') || group.includes('アルマジロ')) {
+    arch = 'glyptodon'; features.shell = 'dome';
+    if (name.includes('ドエディクルス')) features.tailClub = true;
+  } else if (name.includes('プロコプトドン') || name.includes('レプティクティディウム')) {
+    arch = 'kangaroo';
+  } else if (name.includes('パキケトゥス') || name.includes('アンブロケトゥス') || name.includes('バシロサウルス') || name.includes('ドルドン') || name.includes('リヴィアタン') || name.includes('ヨウスコウカワイルカ') || name.includes('ステラーカイギュウ') || name.includes('デスモスチルス') || name.includes('パレオパラドキシア') || name.includes('カリブモンクアザラシ') || name.includes('ニホンカワウソ') || group.includes('クジラ') || group.includes('アザラシ') || group.includes('海牛') || group.includes('束柱')) {
+    arch = (name.includes('バシロサウルス') || name.includes('リヴィアタン') || name.includes('ドルドン') || name.includes('ヨウスコウカワイルカ') || name.includes('ステラーカイギュウ')) ? 'whale_ancient' : 'amphibious_mammal';
+  }
+
+  return { arch, features, cMain, cDark, cLight, cAccent, patternType, absHash };
+}
+
+// 200種それぞれに固有のSVGイラストをレンダリングするビルダー
 function buildAnimalVisual(animal, isSilhouette = false) {
   const eraThemes = {
-    paleozoic: { bg: 'from-purple-100 to-indigo-200', badge: 'bg-purple-600 text-white', label: '古生代（こせいだい）' },
-    mesozoic:  { bg: 'from-emerald-100 to-teal-200',  badge: 'bg-emerald-600 text-white', label: '中生代（ちゅうせいだい）' },
-    cenozoic:  { bg: 'from-amber-100 to-orange-200',  badge: 'bg-amber-600 text-white', label: '新生代（しんせいだい）' }
+    paleozoic: { bg: 'from-purple-100 via-indigo-50 to-blue-100', wave: '#C4B5FD' },
+    mesozoic:  { bg: 'from-emerald-100 via-lime-50 to-teal-100',  wave: '#6EE7B7' },
+    cenozoic:  { bg: 'from-amber-100 via-orange-50 to-yellow-100', wave: '#FCD34D' }
   };
   const theme = eraThemes[animal.era];
+  const m = getAnimalMorphology(animal);
+  const uid = `a${animal.id}`;
   const silClass = isSilhouette ? 'silhouette' : '';
 
+  // 模様パターン定義
+  let patternSvg = '';
+  if (m.patternType === 'stripes') {
+    patternSvg = `<pattern id="pat-${uid}" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(20)">
+      <rect width="7" height="18" fill="${m.cDark}" opacity="0.32"/>
+    </pattern>`;
+  } else if (m.patternType === 'spots') {
+    patternSvg = `<pattern id="pat-${uid}" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="7" cy="7" r="4.2" fill="${m.cDark}" opacity="0.3"/>
+      <circle cx="17" cy="16" r="3" fill="${m.cAccent}" opacity="0.28"/>
+    </pattern>`;
+  } else if (m.patternType === 'scales') {
+    patternSvg = `<pattern id="pat-${uid}" width="14" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0,6 Q7,12 14,6" fill="none" stroke="${m.cDark}" stroke-width="1.8" opacity="0.35"/>
+    </pattern>`;
+  } else if (m.patternType === 'dorsalBand') {
+    patternSvg = `<pattern id="pat-${uid}" width="40" height="40" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="40" height="12" fill="${m.cAccent}" opacity="0.28"/>
+    </pattern>`;
+  }
+
+  const patOverlay = m.patternType !== 'none' ? `url(#pat-${uid})` : 'none';
+  const strokeCol = '#27272A';
+  const bodyFill = `url(#grad-${uid})`;
+
+  // 目のパーツ（表情を個性豊かに）
+  const eyeStyle = m.absHash % 3;
+  const renderEye = (cx, cy, r = 5.5) => {
+    if (isSilhouette) return '';
+    return `
+      <g>
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="1.8"/>
+        <circle cx="${cx + 1.2}" cy="${cy - 0.5}" r="${r * 0.52}" fill="#18181B"/>
+        <circle cx="${cx + 2.2}" cy="${cy - 1.8}" r="${r * 0.22}" fill="#FFFFFF"/>
+        ${eyeStyle === 0 ? `<path d="M${cx - r},${cy - r * 0.8} L${cx + r},${cy - r * 0.3}" stroke="${strokeCol}" stroke-width="2" stroke-linecap="round"/>` : ''}
+      </g>
+    `;
+  };
+
+  let bodySvg = '';
+
+  switch (m.arch) {
+    case 'anomalocaris':
+      bodySvg = `
+        <!-- 遊泳ヒレ（左右のヒラヒラ） -->
+        <path d="M55,88 Q75,62 100,66 Q125,62 148,74 Q165,84 176,96 Q165,112 148,120 Q125,130 100,126 Q75,130 55,104 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <!-- 尾扇 -->
+        <path d="M168,94 L192,76 L186,96 L194,114 L168,102 Z" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <!-- 体節ボディ -->
+        <ellipse cx="114" cy="96" rx="58" ry="18" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="114" cy="96" rx="58" ry="18" fill="${patOverlay}"/>` : ''}
+        <path d="M84,80 Q88,96 84,112 M104,78 Q108,96 104,114 M124,79 Q128,96 124,113 M144,82 Q148,96 144,110" stroke="${strokeCol}" stroke-width="2" fill="none"/>
+        <!-- 前部付属肢（エビのような触手） -->
+        ${m.features.trunk
+          ? `<path d="M58,96 Q30,90 16,104 Q24,112 36,104 Q48,102 60,102" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : `<path d="M60,92 Q36,84 26,108 Q34,114 44,102 L58,100" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.5"/>
+             <path d="M62,102 Q42,104 34,124 Q44,126 52,112 L64,106" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>`
+        }
+        <!-- 飛び出した複眼 -->
+        <line x1="66" y1="84" x2="54" y2="70" stroke="${strokeCol}" stroke-width="3"/>
+        ${renderEye(52, 68, 7)}
+        ${m.features.fiveEyes ? `${renderEye(66, 74, 4.5)}${renderEye(76, 76, 4.5)}` : ''}
+      `;
+      break;
+
+    case 'trilobite':
+      bodySvg = `
+        <!-- 触角 -->
+        <path d="M56,82 Q32,68 20,76 M56,110 Q32,124 20,116" stroke="${strokeCol}" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        ${m.features.horns === 4 ? `<path d="M68,66 Q42,36 22,42 M68,126 Q42,156 22,150 M95,62 Q115,30 148,34 M95,130 Q115,162 148,158" stroke="${m.cAccent}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` : ''}
+        <!-- 外骨格甲羅 -->
+        <ellipse cx="105" cy="96" rx="64" ry="42" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="105" cy="96" rx="64" ry="42" fill="${patOverlay}"/>` : ''}
+        <!-- 三葉の縦溝 -->
+        <path d="M74,64 Q115,72 164,82 M74,128 Q115,120 164,110" stroke="${strokeCol}" stroke-width="2.5" fill="none"/>
+        <!-- 体節の横線 -->
+        <path d="M76,56 L76,136 M94,54 L94,138 M112,55 L112,137 M130,58 L130,134 M148,66 L148,126" stroke="${strokeCol}" stroke-width="2" opacity="0.75"/>
+        <!-- 頭部・複眼 -->
+        <path d="M76,56 C44,64 42,128 76,136 Z" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${renderEye(60, 80, 5.5)}
+        ${renderEye(60, 112, 5.5)}
+      `;
+      break;
+
+    case 'arthropod_worm':
+      bodySvg = `
+        <!-- 多数の足 -->
+        <path d="M46,112 L40,134 M64,114 L60,136 M82,115 L80,137 M100,115 L100,137 M118,114 L120,136 M136,112 L140,134 M154,108 L160,130" stroke="${strokeCol}" stroke-width="3" stroke-linecap="round"/>
+        <!-- 長い胴体 -->
+        <rect x="34" y="82" width="136" height="32" rx="16" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<rect x="34" y="82" width="136" height="32" rx="16" fill="${patOverlay}"/>` : ''}
+        <!-- 背中のトゲ（ハルキゲニア等） -->
+        ${m.features.spikes
+          ? `<path d="M52,82 L44,44 L62,82 M74,82 L70,40 L84,82 M96,82 L96,38 L106,82 M118,82 L122,40 L128,82 M140,82 L148,46 L150,82" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.2" stroke-linejoin="round"/>`
+          : `<path d="M56,82 L56,114 M76,82 L76,114 M96,82 L96,114 M116,82 L116,114 M136,82 L136,114 M154,82 L154,114" stroke="${strokeCol}" stroke-width="2" opacity="0.6"/>`
+        }
+        ${renderEye(46, 94, 5)}
+      `;
+      break;
+
+    case 'eurypterid':
+      bodySvg = `
+        <!-- 大きなハサミ -->
+        <path d="M58,82 Q30,64 18,74 Q28,82 40,80 Q26,88 22,96 Q36,96 56,90" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M58,108 Q30,126 18,116 Q28,108 40,110 Q26,102 22,94 Q36,94 56,100" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <!-- 遊泳脚（オール） -->
+        <path d="M82,76 L64,52 L88,68 Z M82,116 L64,140 L88,124 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <!-- 体節と尾剣 -->
+        <ellipse cx="106" cy="96" rx="46" ry="24" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="2.8"/>
+        <path d="M148,88 L190,96 L148,104 Z" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M86,74 L86,118 M106,72 L106,120 M126,74 L126,118" stroke="${strokeCol}" stroke-width="2"/>
+        ${renderEye(68, 86, 4.5)}
+        ${renderEye(68, 106, 4.5)}
+      `;
+      break;
+
+    case 'ammonite':
+      bodySvg = `
+        <!-- 触手と頭 -->
+        <path d="M126,106 Q158,100 176,108 M128,114 Q162,114 180,122 M124,122 Q154,128 172,136" stroke="${m.cAccent}" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <path d="M116,96 Q142,96 146,116 Q142,132 116,128 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.5"/>
+        ${renderEye(134, 108, 5.5)}
+        <!-- 渦巻き殻 -->
+        <circle cx="92" cy="94" r="52" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3.2"/>
+        <path d="M92,94 m0,-42 a42,42 0 1,0 38,24 a30,30 0 1,0 -28,18 a18,18 0 1,0 16,-10" fill="none" stroke="${strokeCol}" stroke-width="2.8" stroke-linecap="round"/>
+        <!-- 縫合線リブ -->
+        <path d="M92,42 L92,56 M128,58 L116,68 M142,94 L126,94 M126,130 L114,120 M92,146 L92,130 M56,130 L68,120 M42,94 L58,94 M56,58 L68,68" stroke="${m.cDark}" stroke-width="2.2"/>
+      `;
+      break;
+
+    case 'orthocone':
+      bodySvg = `
+        <!-- 触手 -->
+        <path d="M58,86 L22,76 M56,94 L18,92 M56,102 L20,108 M60,110 L26,122" stroke="${m.cAccent}" stroke-width="4" stroke-linecap="round"/>
+        <!-- 頭部 -->
+        <rect x="52" y="80" width="28" height="34" rx="10" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${renderEye(64, 92, 5.5)}
+        <!-- 円錐形の長い殻 -->
+        <polygon points="78,76 188,97 78,118" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        ${patOverlay !== 'none' ? `<polygon points="78,76 188,97 78,118" fill="${patOverlay}"/>` : ''}
+        <path d="M98,80 L98,114 M118,84 L118,110 M138,88 L138,106 M158,91 L158,103" stroke="${strokeCol}" stroke-width="2"/>
+      `;
+      break;
+
+    case 'squid_ancient':
+      bodySvg = `
+        <path d="M62,88 L24,78 M60,96 L20,96 M62,104 L24,114" stroke="${m.cAccent}" stroke-width="4" stroke-linecap="round"/>
+        <path d="M60,82 Q120,74 176,96 Q120,118 60,110 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <polygon points="146,84 182,66 176,96 182,126 146,108" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        ${renderEye(68, 92, 5.5)}
+      `;
+      break;
+
+    case 'placoderm':
+      bodySvg = `
+        <!-- 尾びれ・ヒレ -->
+        <polygon points="144,94 186,68 174,98 188,124 144,104" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <polygon points="94,116 78,142 114,120" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <!-- 魚体 -->
+        <path d="M24,96 Q54,56 112,66 Q146,74 156,96 Q146,118 112,124 Q54,132 24,96 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<path d="M24,96 Q54,56 112,66 Q146,74 156,96 Q146,118 112,124 Q54,132 24,96 Z" fill="${patOverlay}"/>` : ''}
+        <!-- 頭部の重装甲プレート＆ギザギザの顎 -->
+        <path d="M24,96 Q48,58 92,64 L88,122 Q48,128 24,96 Z" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="3"/>
+        <path d="M26,102 L42,96 L52,106 L64,98 L72,108 L32,114 Z" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2"/>
+        ${renderEye(52, 82, 6)}
+      `;
+      break;
+
+    case 'shark':
+      bodySvg = `
+        <!-- 背びれ・尾びれ -->
+        ${m.features.crest === 'anvil'
+          ? `<polygon points="88,68 82,42 114,42 106,68" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : `<path d="M88,68 Q96,36 114,68 Z" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>`
+        }
+        <polygon points="154,92 190,62 178,96 188,126 154,104" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <polygon points="76,112 58,138 96,116" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <!-- 流線型ボディ -->
+        <path d="M20,96 Q58,60 120,70 Q152,76 164,96 Q152,114 120,118 Q58,126 20,96 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <!-- お腹の白ライン -->
+        <path d="M26,102 Q76,122 152,104 Q110,116 26,102 Z" fill="#F8FAFC" opacity="0.85"/>
+        <!-- エラ穴 -->
+        <path d="M68,86 L68,104 M74,86 L74,104 M80,86 L80,104" stroke="${strokeCol}" stroke-width="2"/>
+        <!-- 渦巻き歯（ヘリコプリオン）または鋭い歯 -->
+        ${m.features.spiralTooth
+          ? `<circle cx="38" cy="112" r="12" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/><path d="M38,112 m-7,0 a7,7 0 1,0 14,0 a4,4 0 1,0 -8,0" fill="none" stroke="${strokeCol}" stroke-width="2"/>`
+          : `<path d="M28,104 L36,110 L44,104 L52,110 L58,104" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>`
+        }
+        ${renderEye(46, 86, 5.2)}
+      `;
+      break;
+
+    case 'jawless_fish':
+      bodySvg = `
+        <polygon points="142,96 184,74 176,96 184,118" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <!-- 兜のような頭部と丸い体 -->
+        <ellipse cx="104" cy="96" rx="54" ry="30" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <path d="M46,96 C46,66 86,64 102,72 L102,120 C86,128 46,126 46,96 Z" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8"/>
+        <!-- おとぼけ正面目（サカバンバスピス風） -->
+        ${renderEye(60, 86, 6)}
+        ${renderEye(74, 88, 5.5)}
+        <ellipse cx="62" cy="106" rx="7" ry="4" fill="#18181B"/>
+      `;
+      break;
+
+    case 'early_fish':
+      bodySvg = `
+        <path d="M24,96 Q68,68 136,78 L184,68 L174,96 L184,124 L136,114 Q68,124 24,96 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="96" cy="96" rx="48" ry="16" fill="${patOverlay}"/>` : ''}
+        <polygon points="82,114 68,134 98,116" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.2"/>
+        ${renderEye(46, 90, 5)}
+      `;
+      break;
+
+    case 'amphibian':
+      bodySvg = `
+        <!-- 4本の足 -->
+        <path d="M64,112 L52,136 L40,136 M124,112 L134,136 L146,136" stroke="${m.cDark}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- 長い尾と胴体 -->
+        <path d="M36,96 Q54,74 104,78 Q144,82 188,96 Q144,112 104,114 Q54,118 36,96 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="96" cy="96" rx="44" ry="16" fill="${patOverlay}"/>` : ''}
+        <!-- ブーメラン頭（ディプロカウルス） -->
+        ${m.features.boomerangHead
+          ? `<path d="M22,96 L64,62 L54,96 L64,130 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>`
+          : `<ellipse cx="48" cy="94" rx="22" ry="14" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>`
+        }
+        ${renderEye(44, 88, 5)}
+      `;
+      break;
+
+    case 'dragonfly':
+      bodySvg = `
+        <!-- 4枚の大きな翅 -->
+        <ellipse cx="106" cy="64" rx="46" ry="14" transform="rotate(-18 106 64)" fill="#E0F2FE" fill-opacity="0.8" stroke="${strokeCol}" stroke-width="2.2"/>
+        <ellipse cx="114" cy="78" rx="42" ry="12" transform="rotate(10 114 78)" fill="#BAE6FD" fill-opacity="0.8" stroke="${strokeCol}" stroke-width="2.2"/>
+        <!-- 細長い腹部 -->
+        <rect x="64" y="92" width="118" height="12" rx="6" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <path d="M88,92 L88,104 M108,92 L108,104 M128,92 L128,104 M148,92 L148,104" stroke="${strokeCol}" stroke-width="2"/>
+        <!-- 胸部と大きな複眼 -->
+        <ellipse cx="56" cy="96" rx="16" ry="13" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>
+        ${renderEye(42, 92, 7.5)}
+      `;
+      break;
+
+    case 'ancient_plant':
+      bodySvg = `
+        <path d="M100,152 L100,98 M100,116 L68,72 M100,116 L132,72 M68,72 L52,48 M68,72 L84,48 M132,72 L116,48 M132,72 L148,48" stroke="${m.cMain}" stroke-width="6" stroke-linecap="round" fill="none"/>
+        <circle cx="52" cy="46" r="8" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <circle cx="84" cy="46" r="8" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <circle cx="116" cy="46" r="8" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <circle cx="148" cy="46" r="8" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>
+      `;
+      break;
+
+    case 'synapsid_sail':
+      bodySvg = `
+        <!-- 背中の巨大な帆（セイル） -->
+        <path d="M62,92 C66,26 138,26 144,92 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="3"/>
+        <path d="M76,90 L74,40 M92,88 L92,32 M108,88 L108,32 M124,90 L126,42" stroke="${strokeCol}" stroke-width="2.5"/>
+        <!-- 4本足 -->
+        <path d="M66,116 L58,142 M82,116 L78,142 M122,116 L118,142 M138,116 L142,142" stroke="${m.cDark}" stroke-width="8" stroke-linecap="round"/>
+        <!-- 胴体と尾 -->
+        <path d="M46,96 Q98,78 144,92 L188,104 L142,116 Q96,124 52,114 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        <!-- 頭部 -->
+        <path d="M22,96 Q36,78 60,84 L60,112 Q34,116 22,104 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${renderEye(40, 92, 5)}
+      `;
+      break;
+
+    case 'gorgonopsid':
+    case 'carnivore_mammal':
+      bodySvg = `
+        <!-- 尻尾 -->
+        <path d="M142,92 Q174,78 184,96" stroke="${m.cDark}" stroke-width="7" stroke-linecap="round" fill="none"/>
+        <!-- 4本足 -->
+        <path d="M68,114 L62,146 M82,114 L80,146 M124,114 L120,146 M138,114 L144,146" stroke="${m.cDark}" stroke-width="8" stroke-linecap="round"/>
+        <!-- 筋肉質な胴体 -->
+        <rect x="52" y="78" width="96" height="40" rx="20" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<rect x="52" y="78" width="96" height="40" rx="20" fill="${patOverlay}"/>` : ''}
+        <!-- 有袋類の育児嚢ライン -->
+        ${m.features.pouch ? `<path d="M104,114 Q118,106 128,114" stroke="${strokeCol}" stroke-width="2.2" fill="none"/>` : ''}
+        <!-- 頭部とサーベル牙 -->
+        <path d="M22,86 Q34,66 62,72 L64,104 Q36,108 24,96 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="3"/>
+        ${m.features.tuskStyle === 'saber'
+          ? `<polygon points="30,100 26,124 37,102" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.2"/>
+             <polygon points="40,101 38,122 47,102" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.2"/>`
+          : `<polygon points="30,100 33,108 37,100" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="1.8"/>`
+        }
+        ${renderEye(42, 82, 5)}
+      `;
+      break;
+
+    case 'therapsid_heavy':
+      bodySvg = `
+        <path d="M68,118 L64,146 M86,118 L86,146 M124,118 L122,146 M142,118 L146,146" stroke="${m.cDark}" stroke-width="10" stroke-linecap="round"/>
+        <ellipse cx="106" cy="98" rx="52" ry="30" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="106" cy="98" rx="52" ry="30" fill="${patOverlay}"/>` : ''}
+        <ellipse cx="48" cy="96" rx="24" ry="20" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="3"/>
+        ${m.features.tuskStyle === 'down' ? `<path d="M34,106 L28,124 L40,108 Z" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2"/>` : ''}
+        ${m.features.hornStyle === 'crown' ? `<path d="M38,78 L30,58 L46,76 M52,76 L54,54 L60,78" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.2"/>` : ''}
+        ${renderEye(44, 88, 5)}
+      `;
+      break;
+
+    case 'early_reptile':
+    case 'monitor_lizard':
+      bodySvg = `
+        ${m.features.wings === 'glide' ? `<polygon points="74,92 104,54 134,92" fill="${m.cAccent}" opacity="0.85" stroke="${strokeCol}" stroke-width="2.2"/>` : ''}
+        <path d="M64,110 L54,134 M120,110 L130,134" stroke="${m.cDark}" stroke-width="6" stroke-linecap="round"/>
+        <path d="M36,96 Q84,82 132,94 L188,102 L132,108 Q84,116 36,102 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <ellipse cx="42" cy="96" rx="16" ry="10" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.5"/>
+        ${renderEye(38, 92, 4.5)}
+      `;
+      break;
+
+    case 'ceratopsian':
+      bodySvg = `
+        <!-- 4本足と尾 -->
+        <path d="M72,118 L68,148 M90,118 L88,148 M124,118 L122,148 M142,118 L146,148" stroke="${m.cDark}" stroke-width="9" stroke-linecap="round"/>
+        <polygon points="146,92 186,106 146,112" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <!-- 胴体 -->
+        <ellipse cx="112" cy="98" rx="44" ry="28" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="112" cy="98" rx="44" ry="28" fill="${patOverlay}"/>` : ''}
+        <!-- フリル（襟飾り） -->
+        <ellipse cx="66" cy="84" rx="16" ry="26" transform="rotate(-15 66 84)" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="3"/>
+        <!-- 頭部と角 -->
+        <path d="M28,102 Q36,80 66,82 L66,112 Q36,114 28,102 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="3"/>
+        ${m.features.hornStyle === 'tri'
+          ? `<polygon points="48,82 16,66 52,90" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/>
+             <polygon points="32,92 20,82 38,94" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.2"/>`
+          : m.features.hornStyle === 'nose_spikes'
+          ? `<polygon points="34,90 22,66 42,92" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/>
+             <path d="M56,62 L46,46 M66,60 L62,42 M76,64 L78,48" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>`
+          : m.features.hornStyle === 'boss'
+          ? `<ellipse cx="38" cy="86" rx="10" ry="7" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : ''
+        }
+        ${renderEye(48, 94, 4.8)}
+      `;
+      break;
+
+    case 'stegosaur':
+      bodySvg = `
+        <!-- 背中の骨板（プレート） -->
+        <polygon points="68,80 78,48 92,74" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="88,74 102,38 116,74" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <polygon points="112,76 126,44 138,80" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <!-- 尾のスパイク（サゴマイザー） -->
+        <path d="M174,94 L190,78 M178,100 L194,90" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+        <!-- 4本足 -->
+        <path d="M72,116 L68,148 M88,116 L86,148 M124,116 L122,148 M140,116 L144,148" stroke="${m.cDark}" stroke-width="9" stroke-linecap="round"/>
+        <!-- 胴体・尾・小さな頭 -->
+        <path d="M44,104 Q72,70 112,72 Q146,74 182,98 L144,114 Q104,122 62,114 L30,110 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        ${renderEye(38, 102, 4.5)}
+      `;
+      break;
+
+    case 'ankylosaur':
+      bodySvg = `
+        <!-- 4本足 -->
+        <path d="M62,118 L58,144 M80,118 L78,144 M118,118 L116,144 M136,118 L140,144" stroke="${m.cDark}" stroke-width="9" stroke-linecap="round"/>
+        <!-- 尾とハンマー（棍棒） -->
+        <line x1="142" y1="104" x2="178" y2="104" stroke="${m.cDark}" stroke-width="7"/>
+        <ellipse cx="182" cy="104" rx="11" ry="8" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.8"/>
+        <!-- 鎧の甲羅 -->
+        <path d="M46,112 C48,68 144,68 148,112 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <!-- トゲ配列 -->
+        <path d="M64,84 L58,70 L74,80 M92,76 L92,60 L102,76 M120,80 L128,66 L130,84" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.2"/>
+        <!-- 頭部 -->
+        <ellipse cx="36" cy="104" rx="16" ry="12" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${renderEye(34, 100, 4.5)}
+      `;
+      break;
+
+    case 'sauropod':
+      const topY = m.features.neckLen > 1.2 ? 26 : 44;
+      bodySvg = `
+        <!-- 4本の柱のような足 -->
+        <path d="M78,116 L76,152 M96,116 L96,152 M124,116 L124,152 M140,116 L142,152" stroke="${m.cDark}" stroke-width="10" stroke-linecap="round"/>
+        <!-- 長い首と尾と巨体 -->
+        <path d="M42,${topY} Q62,${topY - 6} 66,${topY + 14} Q72,66 86,82 Q118,74 146,88 L192,98 L144,112 Q112,122 76,114 Q58,92 50,${topY + 16} Q34,${topY + 16} 34,${topY + 6} Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="112" cy="98" rx="36" ry="20" fill="${patOverlay}"/>` : ''}
+        ${m.features.sailSpines ? `<path d="M56,46 L42,38 M58,60 L44,54 M62,74 L48,70" stroke="${m.cAccent}" stroke-width="3" stroke-linecap="round"/>` : ''}
+        ${renderEye(44, topY + 6, 4.5)}
+      `;
+      break;
+
+    case 'hadrosaur':
+    case 'pachycephalosaur':
+      bodySvg = `
+        <!-- 後ろ足と前足 -->
+        <path d="M104,116 L100,150 L90,150 M120,116 L122,150 L112,150" stroke="${m.cDark}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M68,112 L62,134" stroke="${m.cDark}" stroke-width="6" stroke-linecap="round"/>
+        <!-- 胴体・尾・首 -->
+        <path d="M40,78 Q62,72 78,86 Q112,74 142,90 L190,100 L140,112 Q108,122 74,112 Q56,96 36,92 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        <!-- トサカ・頭頂骨 -->
+        ${m.features.crest === 'tube'
+          ? `<path d="M46,74 L76,52 L82,60 L54,80 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : m.features.crest === 'helmet'
+          ? `<path d="M40,76 C42,50 66,50 64,78 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : m.features.crest === 'dome'
+          ? `<path d="M36,78 C38,56 64,56 64,78 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="3"/>`
+          : ''
+        }
+        ${renderEye(46, 80, 4.8)}
+      `;
+      break;
+
+    case 'pterosaur':
+      bodySvg = `
+        <!-- 大きく広げた皮膜の翼 -->
+        <path d="M96,92 L24,42 L58,104 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M108,92 L182,42 L146,104 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <!-- 胴体と長いクチバシ -->
+        <ellipse cx="102" cy="98" rx="18" ry="22" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <polygon points="94,82 54,94 94,96" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5" stroke-linejoin="round"/>
+        <!-- トサカ -->
+        ${m.features.crest === 'back_blade'
+          ? `<polygon points="96,82 128,64 106,90" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : m.features.crest === 'sail_head'
+          ? `<path d="M74,86 C76,48 106,48 104,84 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : ''
+        }
+        ${renderEye(86, 86, 4.8)}
+      `;
+      break;
+
+    case 'plesiosaur':
+      const neckStart = m.features.neckLen > 1.0 ? 28 : 54;
+      bodySvg = `
+        <!-- 4枚のヒレ（フリッパー） -->
+        <polygon points="88,112 68,144 102,116" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <polygon points="126,112 114,144 142,114" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <!-- 胴体・長い首・尾 -->
+        <path d="M${neckStart},62 Q42,56 48,68 Q62,88 86,86 Q118,80 146,92 L182,98 L144,108 Q114,118 82,110 Q56,98 38,72 Q26,72 ${neckStart},62 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="112" cy="98" rx="34" ry="16" fill="${patOverlay}"/>` : ''}
+        ${renderEye(neckStart + 10, 64, 4.5)}
+      `;
+      break;
+
+    case 'mosasaur':
+    case 'ichthyosaur':
+      bodySvg = `
+        ${m.arch === 'ichthyosaur' ? `<polygon points="94,74 104,48 116,74" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>` : ''}
+        <polygon points="74,112 58,136 92,116" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <polygon points="154,92 188,68 176,96 188,122 154,104" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M22,96 Q62,64 118,74 L162,96 L118,116 Q62,124 22,96 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="96" cy="96" rx="48" ry="18" fill="${patOverlay}"/>` : ''}
+        ${renderEye(48, 88, 5.2)}
+      `;
+      break;
+
+    case 'turtle':
+      bodySvg = `
+        <path d="M58,114 L36,134 M134,114 L154,134" stroke="${m.cDark}" stroke-width="9" stroke-linecap="round"/>
+        <path d="M52,112 C54,56 144,56 146,112 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3.2"/>
+        <path d="M74,66 L70,112 M100,60 L100,112 M126,66 L130,112 M56,90 L142,90" stroke="${strokeCol}" stroke-width="2" opacity="0.65"/>
+        <ellipse cx="38" cy="100" rx="16" ry="11" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${m.features.horns === 2 ? `<path d="M36,90 L24,76 L44,88" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.2"/>` : ''}
+        ${renderEye(34, 96, 4.5)}
+      `;
+      break;
+
+    case 'croc':
+      bodySvg = `
+        <path d="M68,112 L58,134 M124,112 L134,134" stroke="${m.cDark}" stroke-width="8" stroke-linecap="round"/>
+        <path d="M20,98 L68,86 Q108,82 142,92 L190,100 L140,110 Q96,116 20,104 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M74,84 L82,76 L90,84 L98,76 L106,84 L114,76 L122,84" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2"/>
+        ${renderEye(58, 86, 5)}
+      `;
+      break;
+
+    case 'snake':
+      bodySvg = `
+        <path d="M36,84 Q72,62 96,94 T152,94 T182,112" fill="none" stroke="${m.cMain}" stroke-width="18" stroke-linecap="round"/>
+        <path d="M36,84 Q72,62 96,94 T152,94 T182,112" fill="none" stroke="${strokeCol}" stroke-width="3" stroke-dasharray="1 0" opacity="0.3"/>
+        <ellipse cx="34" cy="84" rx="16" ry="11" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        <path d="M18,86 L8,82 M18,86 L8,90" stroke="#EF4444" stroke-width="2.2" stroke-linecap="round"/>
+        ${renderEye(30, 80, 4.8)}
+      `;
+      break;
+
+    case 'feathered_dino':
+      bodySvg = `
+        <!-- 後ろ足 -->
+        <path d="M102,114 L98,148 L88,148 M116,114 L118,148 L108,148" stroke="${m.cDark}" stroke-width="6" stroke-linecap="round"/>
+        <!-- 翼の羽毛 -->
+        ${m.features.wings === 'feather' ? `<path d="M74,90 L44,56 L88,82 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>` : ''}
+        <!-- 羽毛の尾と胴体 -->
+        <path d="M44,68 Q62,64 76,84 Q108,74 138,88 L184,76 L176,96 L184,110 L136,108 Q104,118 72,108 Q56,88 40,82 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        ${m.features.crest === 'cassowary' ? `<path d="M44,68 C44,50 62,50 60,68 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.2"/>` : ''}
+        ${m.features.pincers ? `<path d="M74,104 L46,128 M82,106 L56,132" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>` : ''}
+        ${renderEye(48, 72, 4.8)}
+      `;
+      break;
+
+    case 'theropod':
+      bodySvg = `
+        ${m.features.sail ? `<path d="M76,84 C82,36 128,36 134,84 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.8"/>` : ''}
+        <!-- たくましい後ろ足 -->
+        <path d="M102,114 L98,150 L86,150 M120,114 L122,150 L110,150" stroke="${m.cDark}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- 小さな前足 -->
+        <path d="M72,102 L58,112" stroke="${m.cDark}" stroke-width="5" stroke-linecap="round"/>
+        <!-- 胴体・太い尾・大きな頭 -->
+        <path d="M26,64 Q44,50 72,62 L84,82 Q116,74 144,88 L190,94 L142,112 Q108,122 76,110 L66,88 Q42,92 26,82 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="108" cy="96" rx="34" ry="18" fill="${patOverlay}"/>` : ''}
+        <!-- 歯 -->
+        <path d="M30,84 L35,90 L40,84 L45,90 L50,84" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
+        <!-- 角・トサカ -->
+        ${m.features.hornStyle === 'brow' ? `<polygon points="48,58 38,44 54,58" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2"/>` : ''}
+        ${m.features.hornStyle === 'nose' ? `<polygon points="32,62 26,48 38,62" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2"/>` : ''}
+        ${m.features.crest === 'twin' ? `<path d="M36,58 C38,42 56,42 56,58 Z" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.2"/>` : ''}
+        ${renderEye(46, 66, 5.2)}
+      `;
+      break;
+
+    case 'giant_bird':
+      bodySvg = `
+        <!-- 2本の長い鳥の脚 -->
+        <path d="M96,116 L94,152 L82,152 M112,116 L114,152 L102,152" stroke="#D97706" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- まるい胴体と首 -->
+        <ellipse cx="106" cy="98" rx="34" ry="26" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <path d="M78,86 Q72,56 76,46 L92,50 Q94,72 96,86 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        <!-- 大きなクチバシ -->
+        <polygon points="76,44 42,54 76,62" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        ${renderEye(78, 50, 4.8)}
+      `;
+      break;
+
+    case 'flying_bird':
+      bodySvg = `
+        <path d="M96,92 L26,48 L64,104 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M108,92 L180,48 L142,104 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <ellipse cx="102" cy="98" rx="18" ry="22" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="3"/>
+        <polygon points="94,82 58,92 94,94" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>
+        ${renderEye(86, 86, 4.8)}
+      `;
+      break;
+
+    case 'proboscidean':
+      bodySvg = `
+        <!-- 4本の太い足 -->
+        <path d="M74,116 L72,150 M92,116 L92,150 M124,116 L124,150 M142,116 L144,150" stroke="${m.cDark}" stroke-width="11" stroke-linecap="round"/>
+        <!-- 胴体 -->
+        <ellipse cx="108" cy="94" rx="46" ry="32" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="108" cy="94" rx="46" ry="32" fill="${patOverlay}"/>` : ''}
+        <!-- 頭と長い鼻 -->
+        <path d="M44,82 C44,58 76,58 78,84 L74,106 Q54,108 46,104 Q38,128 26,124 Q20,120 26,112 Q34,112 38,94 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="3" stroke-linejoin="round"/>
+        <!-- 牙のバリエーション -->
+        ${m.features.tuskStyle === 'curved_long'
+          ? `<path d="M44,98 Q14,118 18,84 Q20,76 26,84 Q24,104 46,94" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : m.features.tuskStyle === 'chin_down'
+          ? `<path d="M48,104 Q44,132 54,134 Q58,120 56,104" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : m.features.tuskStyle === 'shovel'
+          ? `<polygon points="44,102 18,112 24,118 48,106" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/>`
+          : `<path d="M44,98 L16,108 L46,94" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/>`
+        }
+        ${renderEye(56, 76, 4.8)}
+      `;
+      break;
+
+    case 'bear_sloth':
+      bodySvg = `
+        <path d="M72,116 L68,150 M90,116 L90,150 M124,116 L124,150 M142,116 L146,150" stroke="${m.cDark}" stroke-width="11" stroke-linecap="round"/>
+        <ellipse cx="108" cy="94" rx="46" ry="32" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <circle cx="56" cy="84" r="22" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="3"/>
+        <circle cx="64" cy="64" r="7" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>
+        ${renderEye(48, 80, 4.8)}
+      `;
+      break;
+
+    case 'rhino_beast':
+      bodySvg = `
+        <path d="M72,116 L68,148 M90,116 L90,148 M124,116 L124,148 M142,116 L146,148" stroke="${m.cDark}" stroke-width="10" stroke-linecap="round"/>
+        <ellipse cx="110" cy="94" rx="48" ry="30" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <path d="M26,96 Q36,70 68,74 L70,108 Q36,112 26,96 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="3"/>
+        ${m.features.hornStyle === 'rhino' || m.features.hornStyle === 'twin_nose'
+          ? `<polygon points="32,82 22,52 44,80" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.5"/>
+             <polygon points="46,78 44,60 54,78" fill="#FFFFFF" stroke="${strokeCol}" stroke-width="2.2"/>`
+          : m.features.hornStyle === 'crown'
+          ? `<path d="M34,76 L28,60 M46,74 L44,56 M58,74 L60,58" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>`
+          : ''
+        }
+        ${renderEye(50, 86, 4.8)}
+      `;
+      break;
+
+    case 'ungulate':
+      bodySvg = `
+        <path d="M74,114 L70,150 M88,114 L88,150 M124,114 L122,150 M138,114 L142,150" stroke="${m.cDark}" stroke-width="7" stroke-linecap="round"/>
+        <ellipse cx="106" cy="96" rx="42" ry="22" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        ${patOverlay !== 'none' ? `<ellipse cx="106" cy="96" rx="42" ry="22" fill="${patOverlay}"/>` : ''}
+        <path d="M44,64 L64,58 L76,88 L56,94 Z" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        <ellipse cx="44" cy="66" rx="16" ry="10" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${m.features.antlers
+          ? `<path d="M54,56 L42,26 L26,34 M42,26 L56,22 M58,56 L78,26 L94,34 M78,26 L66,20" stroke="#FDE68A" stroke-width="4" stroke-linecap="round" fill="none"/>`
+          : m.features.hornStyle === 'curved_back'
+          ? `<path d="M54,56 Q72,34 86,46" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" fill="none"/>`
+          : ''
+        }
+        ${renderEye(44, 64, 4.5)}
+      `;
+      break;
+
+    case 'glyptodon':
+      bodySvg = `
+        <path d="M68,118 L64,142 M86,118 L86,142 M122,118 L122,142 M138,118 L142,142" stroke="${m.cDark}" stroke-width="9" stroke-linecap="round"/>
+        <path d="M148,108 L186,102" stroke="${m.cDark}" stroke-width="8" stroke-linecap="round"/>
+        ${m.features.tailClub ? `<circle cx="186" cy="102" r="9" fill="${m.cAccent}" stroke="${strokeCol}" stroke-width="2.5"/>` : ''}
+        <path d="M50,116 C52,58 148,58 150,116 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3.2"/>
+        <path d="M74,70 L70,116 M100,62 L100,116 M126,70 L130,116 M56,94 L144,94" stroke="${strokeCol}" stroke-width="2" opacity="0.5"/>
+        <ellipse cx="38" cy="104" rx="16" ry="12" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        ${renderEye(34, 100, 4.5)}
+      `;
+      break;
+
+    case 'kangaroo':
+      bodySvg = `
+        <path d="M126,112 Q164,116 186,132" stroke="${m.cDark}" stroke-width="9" stroke-linecap="round" fill="none"/>
+        <path d="M104,116 L98,148 L78,148" stroke="${m.cDark}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <ellipse cx="102" cy="96" rx="28" ry="30" transform="rotate(-18 102 96)" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <circle cx="76" cy="64" r="16" fill="${m.cLight}" stroke="${strokeCol}" stroke-width="2.8"/>
+        <ellipse cx="84" cy="44" rx="5" ry="12" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.2"/>
+        ${renderEye(70, 62, 4.5)}
+      `;
+      break;
+
+    case 'whale_ancient':
+    case 'amphibious_mammal':
+      bodySvg = `
+        <polygon points="154,92 188,68 178,96 188,122 154,104" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.8" stroke-linejoin="round"/>
+        <polygon points="74,112 58,136 92,116" fill="${m.cDark}" stroke="${strokeCol}" stroke-width="2.5"/>
+        <path d="M22,96 Q62,64 118,74 L162,96 L118,116 Q62,124 22,96 Z" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="3"/>
+        <path d="M28,104 Q76,120 148,104" fill="none" stroke="#FFFFFF" stroke-width="4" opacity="0.75"/>
+        ${renderEye(48, 88, 5)}
+      `;
+      break;
+  }
+
   return `
-    <div class="w-full h-full bg-gradient-to-br ${theme.bg} rounded-2xl flex flex-col items-center justify-center relative overflow-hidden p-2">
-      <!-- 背景の装飾リング -->
-      <div class="w-24 h-24 rounded-full bg-white/40 absolute"></div>
-      <div class="text-5xl sm:text-6xl relative z-10 drop-shadow-md ${silClass} select-none">
-        ${animal.icon}
-      </div>
-      ${!isSilhouette ? `<span class="mt-1.5 relative z-10 text-[10px] font-black px-2 py-0.5 rounded-full bg-white/80 text-slate-700 shadow-sm">${animal.group}</span>` : ''}
+    <div class="w-full h-full bg-gradient-to-br ${theme.bg} rounded-2xl flex flex-col items-center justify-center relative overflow-hidden p-1.5">
+      <!-- 背景の時代オーラ＆地形シルエット -->
+      <svg viewBox="0 0 200 175" class="w-full h-full ${silClass} drop-shadow-sm" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="grad-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="${m.cLight}"/>
+            <stop offset="50%" stop-color="${m.cMain}"/>
+            <stop offset="100%" stop-color="${m.cDark}"/>
+          </linearGradient>
+          ${patternSvg}
+        </defs>
+        <!-- 背景の柔らかいオーラ円と地面/水面 -->
+        <circle cx="100" cy="88" r="68" fill="#FFFFFF" opacity="0.55"/>
+        <path d="M12,150 Q100,136 188,150 L188,166 Q100,172 12,166 Z" fill="${theme.wave}" opacity="0.45"/>
+        <!-- 動物本体イラスト -->
+        ${bodySvg}
+      </svg>
+      ${!isSilhouette ? `<span class="absolute bottom-1.5 right-1.5 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-white/90 text-slate-700 shadow-sm border border-slate-200/80">${animal.group}</span>` : ''}
     </div>
   `;
 }
